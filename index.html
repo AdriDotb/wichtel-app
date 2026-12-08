@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Stefanie">
+<meta name="theme-color" content="#1b1b2f">
+<title>Stefanie: Edition Verschlafen</title>
+<link rel="stylesheet" href="style.css">
+<script src="game.js" defer></script>
+</head>
+<body>
+<div id="wrap">
+  <main id="stage">
+    <section id="screen-start" class="screen active"></section>
+    <section id="screen-card" class="screen"></section>
+    <section id="screen-pick" class="screen"></section>
+    <section id="screen-game" class="screen">
+      <div id="scenewrap">
+        <div id="scene"></div>
+        <div id="clock"></div>
+        <div id="bag"></div>
+      </div>
+      <div id="textbox" class="frame">
+        <div id="tb-label"></div>
+        <p id="tb-text"><span id="tb-typed"></span><span id="tb-ghost"></span></p>
+        <span id="tb-arrow" class="hidden">▼</span>
+        <div id="tb-choice"><p id="tb-prompt"></p><div id="tb-buttons"></div></div>
+      </div>
+    </section>
+    <section id="voucher" class="hidden"></section>
+    <div id="confetti"></div>
+    <section id="credits"></section>
+    <div id="flash"></div>
+    <div id="wipe"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="vs"></div>
+    <div id="fade"></div>
+  </main>
+</div>
+<div id="rotate"></div>
+<noscript><p style="color:#fff;padding:20px">Bitte JavaScript aktivieren.</p></noscript>
+</body>
+</html>

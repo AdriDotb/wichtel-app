@@ -1,4 +1,4 @@
-/* Stefanie: Edition Verschlafen – ein Wichtel-Geschenkspiel (Version 3.3).
+/* Stefanie: Edition Verschlafen – ein Wichtel-Geschenkspiel (Version 3.4).
    Klassisches Script (kein Modul), läuft per file://. Kein Audio, kein Netz. */
 'use strict';
 
@@ -15,7 +15,9 @@ const TEXT = {
     button: 'SPIEL STARTEN',
     footer: 'Ein Wichtel-Geschenk. Schwierigkeitsgrad: Schwägerin.',
     footerAgain: 'Zweiter Durchgang? Adrian gewinnt trotzdem.',
-    copyright: '© 2026 Wichtel-Soft · Version 3.3'
+    // nur wenn der vorige Durchgang die Bim per Toni verlassen hat (game.bimPrev === 'toni')
+    footerBim: 'Zweiter Durchgang? In der Bim wartet noch ein Rätsel.',
+    copyright: '© 2026 Wichtel-Soft · Version 3.4'
   },
   rotate: {
     title: 'Dreh dein iPhone!',
@@ -244,7 +246,7 @@ const ENEMIES = {
     sprite: 'adrian', bg: 'living', ch: 'flat', status: 'HAT RECHT',
     scripted: true,
     start: 'ENDGEGNER ADRIAN möchte „nur kurz was anmerken“!',
-    intro: 'Keine Sorge, ich hab nur drei Punkte. Mit je drei Unterpunkten.',
+    intro: 'Drei Punkte, je drei Unterpunkte. Und sei sanft: Ich hab Muskelkater.',
     attacks: [{ name: 'Dumme Fragen' }, { name: 'Unschlagbare Argumente' }],
     bounceDmg: [0, 0, 0, 1],
     // Abpralltext pro Runde und gewählter Stefanie-Attacke
@@ -253,17 +255,19 @@ const ENEMIES = {
         'Verzweifelter Angriff': 'Stefanie wirft ein Couchkissen. Es prallt an Adrians Bizeps ab.' },
       { 'Schwaches Argument': '„Ich hatte heute schon DREI Kämpfe!“ – „Und wer hat gekämpft?“ Stille.',
         'Verzweifelter Angriff': 'Stefanie kitzelt Adrian. Kitzlig? Hat er wegtrainiert.' },
-      { 'Schwaches Argument': 'Nein. Er holt nur Luft – für ein Diagramm.',
-        'Verzweifelter Angriff': 'Nein. Er dehnt sich nur. Ihr Schubser: null Millimeter.' },
-      { 'Schwaches Argument': '„Du bist … ur gemein!“ Adrian verliert 1 HP. Aus Höflichkeit.',
-        'Verzweifelter Angriff': 'Stefanie steigt ihm auf die Zehe. 1 HP weg. Aus Höflichkeit.' }
+      { 'Schwaches Argument': 'Nein. Nur sein Muskelkater. „Au.“ Dann holt er Luft – für ein Diagramm.',
+        'Verzweifelter Angriff': 'Nein. Nur sein Muskelkater. „Au.“ Ihr Schubser: null Millimeter.' },
+      { 'Schwaches Argument': '„Christof hat Kater, du hast Muskelkater. Männer!“ 1 HP weg. Das saß.',
+        'Verzweifelter Angriff': 'Stefanie piekst in seinen Oberarm. „AU! Muskelkater!“ 1 HP weg.' }
     ],
-    // f = Stefanies HP danach in Prozent von M; sub = Unterzeilen der beiden Buttons
+    // f = Stefanies HP danach in Prozent von M; sub = Unterzeilen der beiden Buttons;
+    // after (optional) = Zusatzseiten direkt nach der Angriffsseite: [{ label, say }] (label = Sprecher-Etikett)
     script: [
       { atk: 0, f: 66, sub: ['schwach', 'verzweifelt'],
         text: '„Warum fährst du nicht einfach früher los?“ Das saß.' },
       { atk: 1, f: 33, sub: ['immer noch schwach', 'verzweifelter'], status: 'GENERVT',
-        text: 'Er spannt an. Links: Logik. Rechts: Fakten.' },
+        text: 'Er spannt an. Links: Logik. Rechts: Fakten. In der Mitte: ein Geni–',
+        after: [{ label: 'Christina', say: 'Halts zamm, Adrian. Zwölf Minuten zu spät. Nicht zwölf Jahre.' }] },
       { atk: 0, f: 10, sub: ['hauchdünn', 'sehr verzweifelt'], status: 'SPRACHLOS', prompt: '(Es ist egal.)',
         preAnim: 'hope', pre: ['Adrian zögert. Stille. Hat Mama etwa einen Punkt?!'],
         text: '„Und wie fühlst du dich dabei?“ Er wartet die Antwort nicht ab.' },
@@ -272,13 +276,99 @@ const ENEMIES = {
         text: '„Und außerdem hab ich recht.“ Bizeps links. Bizeps rechts. QED.' }
     ],
     gag: 'FLUCHT',
-    bag: ['„Weglaufen ist auch kein Argument.“ Die Flucht ist gescheitert.', 'Vor der eigenen Familie kann man nicht fliehen. Nie.',
+    bag: ['„Weglaufen ist auch kein Argument.“ Die Flucht ist gescheitert.', 'Christina aus der Küche: „Hab ich probiert. Er kommt mit. Und redet.“',
       'Im Rucksack klimpert der GLÜCKSJETON. Noch nicht. Noch nicht.']
   }
 };
 
 /* Sitzplätze auf der Couch (Szene 4 ab Schritt 8, Niederlage-Szene) */
 const COUCH = { alma: { x: 30, y: 16, h: 30 }, toni: { x: 40, y: 16, h: 26 } };
+
+/* Bim-Rätsel „IN ORDNUNG – Die Wortkontrolle“ (v3.4). Die Regel steht nur in inOrder() und wird nie vorab gesagt:
+   Ein Wort ist in Ordnung, wenn seine Buchstaben im ABC nie zurückspringen. Alle Rätselwörter nur A–Z. */
+const BIM = {
+  // Tafel: 18 Fahrscheine, 6 × 3, zeilenweise; die ersten beiden sind vorab gezwickt
+  board: ['VOGEL', 'DEPP', 'BIM', 'ZUG', 'KLO', 'TOR', 'MOPS', 'TAUBE', 'CHIPS', 'BROT', 'ORT', 'ALMA', 'ALM', 'LOK', 'DINO', 'ACHT', 'ELF', 'OBST'],
+  pre: ['VOGEL', 'DEPP'],
+  // Spruch je Schein; das Urteil davor setzt bimVerdict() zusammen
+  say: {
+    VOGEL: 'Bleibt so. Auch wenn’s lieb gemeint war.',
+    DEPP: 'Sag’s ruhig. Ich besteh sogar darauf.',
+    BIM: 'Tadellos. Darum fahr ich seit 1987 im Kreis.',
+    ZUG: 'Fährt komplett verkehrt herum. Frag den Schaffner.',
+    KLO: 'Ja, wirklich. Schau nicht so, holde Magd.',
+    TOR: 'Da hat sich einer ganz nach vorn gedrängelt.',
+    MOPS: 'So ein braver Mops. Er ist nur leider fort.',
+    TAUBE: 'Fährt schwarz und schaut auch noch weg.',
+    CHIPS: 'Nein, Kleine, ich hab keine. Ich prüfe nur.',
+    BROT: 'So knapp! In der Mitte raufen zwei.',
+    ORT: 'Ein Ort, an dem alles seinen Platz hat.',
+    ALMA: 'Tadellose Alm. Dann kommt hinten noch wer.',
+    ALM: 'Kühe, Ruhe, alles steht, wo es hingehört.',
+    LOK: 'Ein Klo, in dem wer umgeräumt hat.',
+    DINO: 'Ausgestorben, aber in Ordnung. Das geht beides.',
+    ACHT: 'Um acht war die Welt überhaupt noch in Ordnung.',
+    ELF: 'Elf Freunde? Der Letzte tanzt aus der Reihe.',
+    OBST: 'Finden Kinder auch. Schuld ist der ganz vorn.'
+  },
+  // Prüfung: zwei Sätze im Wechsel (4 bzw. 5 richtige – auch die Anzahl verrät nichts)
+  exam: [
+    ['FILM', 'BLEI', 'BEGINN', 'ABEND', 'AKKU', 'FROST', 'BOSS', 'OPA'],
+    ['GIPS', 'BIER', 'AMOR', 'KNOPF', 'BEEHRT', 'BART', 'CHOR', 'DORT']
+  ],
+  // Meisterstück: Startreihenfolge der acht Sitze; geordnet ergibt sie BEKLOPPT
+  master: 'PTLBOPEK',
+  // Schlussfrage: seine drei Sprüche vom Anfang – nur der dritte ist nicht in Ordnung
+  cards: [
+    'Fix! Dein Mops ist fort! Er hopst im Klo! Los, Mops, hops!',
+    'Ach! Der Abt ist beim Most, der Adel ehrt Chips. Er ist hin!',
+    'Holde Magd, bereit für ein Rätsel?'
+  ],
+  hint: ['KLO', 'LOK'], // Tipp zwei zwickt dieses Paar
+  text: {
+    who: '???',
+    title: { tafel: 'WORTKONTROLLE', pruef: 'PRÜFUNG', meister: 'MEISTERSTÜCK', frage: 'LETZTE FRAGE' },
+    count: 'gezwickt {n}/{m}',
+    ok: '✓ IN ORDNUNG', no: '✗ NICHT', stamp: 'IN ORDNUNG ✓',
+    verdict: ['{W}: in Ordnung. {S}', '{W}: nicht in Ordnung. {S}'],
+    btn: { exam: 'PRÜFUNG', tip: 'TIPP', submit: 'ABGEBEN', back: 'ZURÜCK' },
+    intro: [
+      'WORTKONTROLLE! Tipp ein Wort an. Ich sage dir, ob es in Ordnung ist.',
+      'Zwei Scheine sind schon gezwickt. Kennst du meine Regel? Dann: PRÜFUNG.'
+    ],
+    early: 'Prüfung? Du hast ja kaum geschaut. Zwick erst fünf selber, holde Magd.',
+    all: 'Alle Scheine gezwickt. Mehr hab ich nicht. Jetzt du: PRÜFUNG oder TIPP.',
+    exam: 'Acht Fahrscheine. Tipp alle an, die in Ordnung sind. Dann ABGEBEN.',
+    fail: ['Fast, holde Magd. Fast ist die Vorstadt von Daneben.', 'Mindestens ein Schein sitzt falsch. Welcher? Sag ich nicht.'],
+    // einmalig nach dem ersten Fehlversuch: [Erzähler, ???]
+    gag: ['Der Erzähler hätte das längst gelöst. Trotz Muskelkater. Schwerem.', 'MUSKELKATER? Nicht in Ordnung. Sein Gejammer auch nicht. Weiter!'],
+    pass: 'Alle acht richtig. Ei, ei, ei. Die holde Magd hat Augen im Kopf.',
+    master: {
+      intro: 'Meisterstück! Acht Fahrgäste, ein Saustall. Bring sie in Ordnung.',
+      how: 'Zwei antippen, und sie tauschen die Plätze.',
+      tip: 'Tipp: Wer im ABC früher dran ist, sitzt weiter vorn.',
+      auto: 'Lass gut sein. Ich setz sie selber um. Schau zu.',
+      done: 'B-E-K-L-O-P-P-T. Bekloppt! Tadellos in Ordnung. Genau wie ich.'
+    },
+    ask: 'Letzte Frage. Drei Sprüche von mir. Einer war nicht in Ordnung. Welcher?',
+    // Antwort je Karte; die dritte ist die richtige
+    answer: [
+      'Der Mops-Spruch? F-I-X. D-E-I-N. M-O-P-S. Schau hin: alles in Ordnung.',
+      'Der Abt-Spruch? A-B-T. M-O-S-T. Sogar C-H-I-P-S. Alles in Ordnung.',
+      'H-O-L-D-E purzelt sofort. Richtig! Nur meine Frage war Unordnung.'
+    ],
+    askTip: 'Tipp: Zwei Sprüche klangen wirr, einer vernünftig. Buchstabier nach.',
+    // Hinweisleiter der Tafel, Stufen 1–3: [Sprecher, Text]; Stufe 4 ist die Rückfrage reveal
+    tips: [
+      ['???', 'Tipp eins: Was ein Wort bedeutet, ist mir herzlich egal.'],
+      ['???', 'Tipp zwei: KLO und LOK. Dieselben drei Fahrgäste. Wer sitzt wo?'],
+      [null, 'Alma summt das ABC-Lied. Der Herr wippt mit. Bei jedem Buchstaben.']
+    ],
+    reveal: ['Der Herr seufzt mitfühlend. Soll er es auflösen?', 'JA, BITTE', 'NEIN, ICH SCHAFF DAS'],
+    solve: ['Na gut. In Ordnung ist ein Wort, das dem ABC folgt. Von vorn bis hinten.', 'B, dann I, dann M: Bim. Aber Z vor U vor G? Zug? Niemals.'],
+    quit: ['Rätsel abbrechen und Toni fragen?', 'JA, TONI!', 'NEIN, WEITER']
+  }
+};
 
 const SCENES = {
   intro: {
@@ -337,8 +427,8 @@ const SCENES = {
       { id: 'sandler', sprite: 'sandler', x: 64, y: 2, h: 68, hidden: true }
     ],
     steps: [
-      ['STEFANIE', 'Wien! Nur noch zwei Straßen bis zu Adrian. Easy.'],
-      [null, 'Der Erzähler möchte kurz anmerken: Es wird nicht easy.'],
+      ['STEFANIE', 'Wien! Nur noch zwei Stationen mit der Straßenbahn bis zu Adrian. Easy.'],
+      [null, 'Der Erzähler möchte kurz anmerken: Das heißt Bim. Und easy wird’s nicht.'],
       ['STEFANIE', 'Wer redet da eigentlich die ganze Zeit?', ['emote:stefanie:?', 'lookup:stefanie']],
       [null, 'Niemand. Weitergehen.', 'lookdown:stefanie'],
       [null, 'Ein Sandler. Er schaut Stefanie an. Sie ihn. Die Taube schaut weg.', ['enter:sandler', 'emote:stefanie:…', 'emote:sandler:…', 'flip:taube']],
@@ -347,6 +437,47 @@ const SCENES = {
         [[null, 'Stefanie drängelt. Er steht wie eine Eins. Er ist Profi.', 'mood:stefanie:hit']]
       ]],
       ['ALMA', 'Mama, der Mann hat eine Dose. Ist da Essen drin?', 'mood:stefanie:idle']
+    ]
+  },
+  /* In der Bim (v3.4, gehört zu Kapitel 3): gemeinsamer Anfang in steps, danach verzweigt bim().
+     Der Herr heißt bis zur Vorstellung „???“; { who: 'benno' } lässt trotzdem seine Figur sprechen. */
+  bim: {
+    bg: 'bim', ch: 'wien', clock: '11:02',
+    actors: [
+      { id: 'stefanie', sprite: 'stefanie', x: 6, y: 0, h: 62 },
+      { id: 'alma', sprite: 'alma', x: 25, y: 0, h: 40 },
+      { id: 'toni', sprite: 'toni', x: 38, y: 0, h: 33 },
+      { id: 'benno', sprite: 'benno', x: 68, y: 0, h: 66, hidden: true, cls: 'wirr' }
+    ],
+    steps: [
+      ['STEFANIE', 'Straßenbahn erwischt! Bitte kein Kontrolleur.', 'mood:stefanie:joy'],
+      [null, 'Ein Herr torkelt heran. Völlig hinüber, urteilt der Erzähler.', ['mood:stefanie:idle', 'enter:benno', 'emote:stefanie:…']],
+      [BIM.text.who, BIM.cards[0], ['hop:benno', 'mood:alma:joy'], { who: 'benno' }],
+      [BIM.text.who, BIM.cards[1], ['mood:alma:idle', 'emote:stefanie:?'], { who: 'benno' }]
+    ],
+    // Auswahl: [Etikett, Frage, Knöpfe] – Knopf 1 = Rätsel, Knopf 2 = Toni (derselbe Wortlaut wie der Dauer-Ausgang im Rätsel)
+    ask: [BIM.text.who, '„' + BIM.cards[2] + '“', ['Ja, her damit, du Vogel …', 'Toni, bereit?']],
+    yes: [
+      [BIM.text.who, '„Vogel“? Nicht in Ordnung. „Depp“ wäre in Ordnung gewesen.', 'emote:stefanie:!', { who: 'benno' }]
+    ],
+    // Abbruch aus dem Rätsel heraus: diese Seite, dann der Toni-Weg
+    quit: [
+      [null, 'Stefanie, die große Rätselfreundin, lässt ihr Baby antworten.']
+    ],
+    toni: [
+      [null, 'Toni ist immer bereit. Er lässt einen fahren. FURZKANONE!', 'hop:toni'],
+      [BIM.text.who, 'Fix! Adios! Er ist fort!', ['furz', 'weg:benno', 'quake'], { auto: true, who: 'benno' }],
+      [null, 'Den Herrn haut’s glatt weg. Bis in den Beiwagen. Dort zieht er den Hut.', ['wait:1000', 'clock:11:03', 'mood:alma:joy']],
+      ['STEFANIE', 'Danke, Toni. Das bleibt unter uns.', ['mood:alma:idle', 'mood:stefanie:joy', 'hop:toni']]
+    ],
+    // Ausgang „gelöst“ / „mit Hilfe“
+    out: [
+      [null, 'Er steht kerzengerade. Geschwankt hat nur die Bim. Der Erzähler schweigt.', 'gerade:benno'],
+      ['STEFANIE', { solved: 'Mops, Abt, Most: alles nach dem ABC! Ich LIEBE Rätsel!', helped: 'Die Sprüche waren gar nicht wirr! Ich war ganz knapp dran.' }, ['mood:stefanie:joy', 'hop:stefanie']],
+      ['BENNO', { solved: 'Benno, angenehm. B-E-N-N-O. Hut ab, holde Magd. Den Zettel, bitte.', helped: 'Benno, angenehm. B-E-N-N-O. Die Tipps bleiben unter uns. Den Zettel!' }, 'bow:benno'],
+      [null, 'Benno zwickt den STRAFZETTEL. Jetzt steht drauf: „IN ORDNUNG“.', 'zwick'],
+      ['BENNO', 'Ein Rat: Wo du heute hinfährst, ist Verlieren in Ordnung. Adios!', 'clock:11:09'],
+      ['ALMA', 'Mama? C-H-I-P-S ist in Ordnung. Ich hätte gern welche.', ['exit:benno', 'mood:stefanie:idle']]
     ]
   },
   wohnung: {
@@ -369,14 +500,20 @@ const SCENES = {
       ]
     },
     steps: [
-      ['CHRISTINA', 'Psst: Er hat ein Flipchart. Und er war trainieren. Viel Glück.', 'slit'],
+      ['CHRISTINA', 'Psst: Er hat ein Flipchart. Und Muskelkater. Er sumst seit Tagen.', 'slit'],
       ['ADRIAN', 'Stefanie! Schön, dass du da bist. Du bist zwölf Minuten zu spät.', ['openDoor', 'pose:adrian:flex', 'emote:adrian:idee', 'clockblink', 'mood:stefanie:hit']],
-      ['ALMA', 'Drei Leute besiegt. Gibt’s jetzt endlich Essen?', ['pose:adrian:idle', 'mood:stefanie:idle']],
+      // Varianten je Bim-Ergebnis (pickVar): Alma zählt mit, was in der Bim passiert ist
+      ['ALMA', { def: 'Drei Leute besiegt. Gibt’s jetzt endlich Essen?',
+        solved: 'Drei Leute besiegt, ein Rätsel gelöst. Gibt’s jetzt endlich Essen?',
+        helped: 'Drei Leute besiegt, ein Rätsel fast gelöst. Gibt’s jetzt Essen?',
+        toni: 'Vier Leute besiegt. Einen davon nur mit Luft. Gibt’s jetzt Essen?' }, ['pose:adrian:idle', 'mood:stefanie:idle']],
       ['ADRIAN', 'Interessant. Darüber sollten wir zuerst diskutieren.', 'mood:alma:hit'],
-      ['STEFANIE', 'Alma! Toni! Macht ihn fertig!', ['mood:stefanie:joy', 'mood:alma:idle', 'hop:stefanie']],
-      ['ALMA', 'Nein. Der hat ein Flipchart. Das ist ein Erwachsenen-Problem.', ['emote:stefanie:sweat', 'mood:stefanie:hit']],
+      ['STEFANIE', { def: 'Alma! Toni! Macht ihn fertig!', toni: 'Toni! Wie in der Straßenbahn! Hau ihn weg!' }, ['mood:stefanie:joy', 'mood:alma:idle', 'hop:stefanie']],
+      ['ALMA', { def: 'Nein. Der hat ein Flipchart. Das ist ein Erwachsenen-Problem.',
+        toni: 'Nein. Toni ist leer. Und der hat ein Flipchart. Erwachsenen-Problem.' }, ['emote:stefanie:sweat', 'mood:stefanie:hit']],
       ['ADRIAN', 'Recht hat sie. Das klären wir unter Erwachsenen, Stefanie.', ['move:alma:couch', 'move:toni:couch', 'enter:waffel', 'pose:adrian:flex', 'emote:stefanie:!']],
-      [null, 'LETZTE AUFGABE: Stefanie gegen Adrian. Der Erzähler ist befangen.', ['pose:adrian:idle', 'enter:christina', 'mood:stefanie:idle']]
+      [null, 'LETZTE AUFGABE: Stefanie gegen Adrian. Der Erzähler ist befangen.', ['pose:adrian:idle', 'enter:christina', 'mood:stefanie:idle']],
+      ['CHRISTINA', 'Es ist ein Wichteln, Adrian. Kein Endkampf. Ich mach derweil Kaffee.', 'emote:adrian:sweat']
     ]
   },
   // Diese Seite läuft noch im (entsättigten) Kampfbild.
@@ -398,21 +535,39 @@ const SCENES = {
       ['STEFANIE', 'Das ist unfair! Gegen den kann man nicht gewinnen!', ['clock:11:31', 'mood:stefanie:hit']],
       ['ADRIAN', 'Stimmt. Kann keiner. Darum gibt’s fürs Probieren einen Trostpreis.', ['mood:stefanie:idle', 'flexonce:adrian']],
       ['CHRISTINA', 'Willkommen im Klub. Ich verlier seit Jahren. Du erst 19 Minuten.'],
+      // Auszahlung der Bim, je Ergebnis drei Seiten (pickVar; ohne passende Variante entfällt der Schritt).
+      // Rätsel gelöst oder mit Hilfe: Stefanie verliert den Kampf, gewinnt aber mit Bennos Regel das letzte Wort.
+      ['STEFANIE', { solved: 'Eins weiß ich aus der Straßenbahn: A-D-R-I-A-N ist nicht in Ordnung.',
+        helped: 'Eins weiß ich aus der Straßenbahn: A-D-R-I-A-N ist nicht in Ordnung.' }, ['mood:stefanie:joy', 'emote:adrian:!']],
+      ['ADRIAN', { solved: 'Einspruch! Dazu hab ich drei Punkte. Mit je drei Unterpunkten. Erst–',
+        helped: 'Einspruch! Dazu hab ich drei Punkte. Mit je drei Unterpunkten. Erst–' }, 'pose:adrian:flex'],
+      ['CHRISTINA', { solved: 'Halts zamm, Adrian. Sie hat recht. Ich hab’s nachbuchstabiert.',
+        helped: 'Halts zamm, Adrian. Sie hat recht. Auch wenn wer vorgesagt hat.' }, ['pose:adrian:idle', 'emote:adrian:sweat']],
+      // Toni-Weg: Toni wird gefeiert
+      ['CHRISTINA', { toni: 'Gewonnen hat nur Toni. Alma sagt, er hat in der Bim wen weggefurzt.' }, 'hop:toni'],
+      ['ADRIAN', { toni: 'Nur fürs Protokoll: Ein Furz ist kein Argument. Ich hätte ihn mit–' }, 'pose:adrian:flex'],
+      ['CHRISTINA', { toni: 'Halts zamm, Adrian. Der Toni hat heute mehr geleistet als du.' }, ['pose:adrian:idle', 'emote:adrian:sweat']],
       ['?', 'Christina hält die Kanne hoch. Kaffee?', ['JA', 'DOPPELT'], [
-        [['CHRISTINA', 'Bis zum Rand, ich kenn das. Adrian: Gib ihr endlich das Geschenk.']],
-        [['CHRISTINA', 'Doppelt, ich versteh alles. Adrian: Gib ihr endlich das Geschenk.']]
+        [['CHRISTINA', 'Bis zum Rand, ich kenn das. Adrian: Gib ihr endlich das Sackerl.']],
+        [['CHRISTINA', 'Doppelt, ich versteh alles. Adrian: Gib ihr endlich das Sackerl.']]
       ]]
     ]
   },
   finale: {
+    // Übergabe (automatische Zeile): Adrian will werfen, stellt das Sackerl dann aber hin
+    give: ['ADRIAN', 'Fang! … Nein. Muskelkater. Ich stell’s lieber hin.'],
     a: [
-      [null, 'Stefanie erhält den GOLDENEN POKÉBALL!', 'loot:ball'],
-      [null, 'Diesmal schaut die Taube nicht weg: Der Pokéball wackelt!', ['flip:taube', 'emote:taube:!']]
+      [null, 'Stefanie erhält: ein goldenes Apapika-Sackerl! Frag nicht.', 'loot:sackerl'],
+      [null, 'Diesmal schaut die Taube nicht weg: Im Sackerl raschelt was!', ['flip:taube', 'emote:taube:!']]
     ],
+    // drei Wackler, Eingabe gesperrt
+    rustle: ['Raschel.', 'Raschel. Raschel.', 'Raschel. Raschel. RASCHEL.'],
+    // Die herzliche Sekunde: ernst gemeint, kein Witz in derselben Zeile – Christina bestätigt sie, statt sie wegzuwischen
     b: [
       ['ADRIAN', 'Spaß beiseite, Stefanie: Schön, dass es dich gibt. Genau so.', ['enter:adrian', 'enter:stefanie', 'mood:adrian:joy']],
       ['ADRIAN', 'Verschlafen, laut, mit Rotz und Windel im Gepäck. Wir tauschen nix um.'],
-      [null, 'Das war kurz herzlich. Schnell aufmachen, bevor er’s zerredet!', ['mood:adrian:idle', 'mood:stefanie:joy', 'shakeMore']]
+      ['ADRIAN', 'Und weil ich es viel zu selten sage: Ich hab dich sehr gern, Stefanie.', ['mood:adrian:joy', 'mood:stefanie:joy']],
+      ['CHRISTINA', 'Das meint er ernst. Schnell aufmachen, bevor er’s wieder zerredet!', ['mood:adrian:idle', 'mood:stefanie:joy', 'shakeMore']]
     ]
   }
 };
@@ -436,10 +591,13 @@ const VOUCHER = {
       text: 'Erst schwitzen bei Supercycle, dann All-You-Can-Eat beim Ebi – mit der ganzen Familie. Ja, Alma: endlich Essen.' }
   ],
   foot: 'Beides gilt. Einlösbar bei Adrian. Pünktlichkeit erwünscht, nicht erwartet. Keine Barablöse, keine Diskussion.',
-  mini: 'Von Herzen: dein Wichtel, Schwager und Erzähler Adrian.'
+  mini: 'Weil ich dich sehr gern hab: dein Wichtel, Schwager und Erzähler Adrian.',
+  // Christinas handschriftliche Randnotiz, eigenes kleines Element neben der Mini-Zeile
+  note: 'Muskelkater inklusive. – C.'
 };
 
-// '' = Leerzeile; erstes Zeichen '#' = Überschrift; '!' = groß
+// '' = Leerzeile; erstes Zeichen '#' = Überschrift; '!' = groß; '~' = herzliche Zeile (hervorgehoben).
+// Ein Eintrag darf Varianten je Bim-Ergebnis sein ({ def, solved, helped, toni }, siehe pickVar).
 const CREDITS = [
   '#BESETZUNG',
   'Schwaches Argument, starker Auftritt – STEFANIE',
@@ -448,6 +606,8 @@ const CREDITS = [
   'Kater – CHRISTOF (schläft noch, kommt aber zum Essen)',
   'Fahrscheine! – DER SCHAFFNER',
   'Stil – DER SANDLER',
+  { solved: 'Wortkontrolle – BENNO (tadellos in Ordnung)', helped: 'Wortkontrolle – BENNO (tadellos in Ordnung)',
+    toni: 'Wortkontrolle – ein Herr (weggeweht, wohlauf)' },
   'Kaffee & Vernunft – CHRISTINA',
   'Dumme Fragen & unschlagbare Argumente – ADRIAN',
   'Erzähler – auch ADRIAN',
@@ -460,18 +620,23 @@ const CREDITS = [
   '',
   'Danke fürs Spielen. Und fürs Verschlafen.',
   '',
+  '',
+  '~Ohne Witz: Ich hab dich sehr gern, Stefanie. – ADRIAN',
   '!Frohes Wichteln, Stefanie!',
+  '',
+  'Der Erzähler möchte abschließend noch anmer–',
+  '„Halts zamm, Adrian.“ – CHRISTINA',
   '#ENDE'
 ];
 
-const LOOT = ['key', 'ticket', 'chip', 'ball'];
+const LOOT = ['key', 'ticket', 'chip', 'sackerl'];
 
 // Zustandsmaschine (linear)
 const FLOW = [
   'start',
   'card:1', 'intro', 'pick', 'battle:christof', 'win:christof',
   'card:2', 'train', 'pick', 'battle:schaffner', 'win:schaffner',
-  'card:3', 'wien', 'pick', 'battle:sandler', 'win:sandler',
+  'card:3', 'wien', 'pick', 'battle:sandler', 'win:sandler', 'bim',
   'card:4', 'wohnung', 'battle:adrian', 'defeat',
   'card:5', 'finale'
 ];
@@ -728,6 +893,45 @@ const ART = {
       m: { idle: '<path d="M24 33 Q32 42 40 33 Z" fill="#fff"/><rect x="34" y="34" width="3" height="3" fill="' + O + '" ' + N + '/>',
            joy: '<path d="M24 33 Q32 43 40 33 Z" fill="#fff"/><rect x="34" y="34" width="3" height="3" fill="' + O + '" ' + N + '/>' } })}`,
 
+  /* Benno, der Wortkontrollor (v3.4): gepflegter älterer Herr – Trachtenhut mit Feder, runde Brille, grauer Schnurrbart,
+     schiefe Fliege, brauner Mantel, Zwickzange. Keine Mienen-Gruppen; Zustände per Klasse am Container:
+     wirr (schwankt, Brille beschlagen, Hut schief, Zange in der Tasche) · zange (Zange gezückt) · gerade (still, Brille klar, Zange erhoben). */
+  benno: `
+    <g class="bwank">
+    <rect x="23" y="54" width="7" height="6" fill="#55555f"/><rect x="34" y="54" width="7" height="6" fill="#55555f"/>
+    <rect x="21" y="58" width="10" height="4" rx="1" fill="#3b2b22"/><rect x="33" y="58" width="10" height="4" rx="1" fill="#3b2b22"/>
+    <rect x="15" y="36" width="34" height="21" rx="4" fill="#8a5a3a"/>
+    <path d="M26 36 L32 47 L38 36 Z" fill="#fff"/>
+    <path d="M32 47 V57" fill="none" stroke="#6b4226"/>
+    <rect x="34" y="49" width="2" height="2" fill="#f5c542" ${N}/><rect x="34" y="53" width="2" height="2" fill="#f5c542" ${N}/>
+    <g transform="rotate(-16 32 39)"><path d="M32 39 L25 35 V43 Z" fill="#d63a3a"/><path d="M32 39 L39 35 V43 Z" fill="#d63a3a"/><rect x="30.5" y="37.5" width="3" height="3" fill="#b02a2a"/></g>
+    <rect x="9" y="38" width="7" height="13" rx="2" fill="#8a5a3a"/><rect x="9" y="49" width="7" height="5" rx="2" fill="#f2c9a0"/>
+    <g class="bz-tasche">
+      <rect x="48" y="38" width="7" height="13" rx="2" fill="#8a5a3a"/><rect x="48" y="49" width="7" height="5" rx="2" fill="#f2c9a0"/>
+      <path d="M40 49 V44 M44 49 V45" fill="none" stroke="#d63a3a" stroke-width="2"/>
+    </g>
+    <rect x="38" y="48" width="8" height="6" fill="#7a4d30"/>
+    <g class="bz-hoch">
+      <rect x="47" y="37" width="9" height="7" rx="2" fill="#8a5a3a"/><rect x="51" y="27" width="7" height="14" rx="2" fill="#8a5a3a"/>
+      <path d="M53 26 L52 16 M57 26 L59 16" fill="none" stroke="#d63a3a" stroke-width="2.5"/>
+      <rect x="50" y="9" width="10" height="7" rx="1" fill="#c0c8d2"/><rect x="54" y="8" width="2" height="5" fill="${O}" ${N}/>
+      <rect x="51" y="22" width="7" height="6" rx="2" fill="#f2c9a0"/>
+    </g>
+    <rect x="16" y="21" width="4" height="9" rx="1" fill="#d9d9e3"/><rect x="44" y="21" width="4" height="9" rx="1" fill="#d9d9e3"/>
+    <rect x="18" y="14" width="28" height="24" rx="8" fill="#f2c9a0"/>
+    <g class="bhut"><path d="M20 15 Q20 4 32 4 Q44 4 44 15 Z" fill="#2f7a5a"/>
+    <rect x="21" y="11" width="22" height="3" fill="#f5c542" ${N}/>
+    <path d="M43 12 Q50 8 49 1 Q42 4 43 12 Z" fill="#fff4d6"/><path d="M44 10 L48 3" fill="none" stroke="#d63a3a" stroke-width="1"/>
+    <rect x="13" y="14" width="38" height="4" rx="2" fill="#256048"/></g>
+    <rect x="31" y="27" width="2" height="3" fill="#dba983" ${N}/>
+    <circle cx="25.5" cy="25" r="5" fill="#eaf6ff"/><circle cx="38.5" cy="25" r="5" fill="#eaf6ff"/><path d="M30.5 25 H33.5" fill="none"/>
+    <g class="bpup eyes">${EYE(24, 23, 4)}${EYE(37, 23, 4)}</g>
+    <g class="beschlag" ${N}><circle cx="25.5" cy="25" r="4" fill="#fff"/><circle cx="38.5" cy="25" r="4" fill="#fff"/>
+    <path d="M23 24 h3 M24 27 h2 M36 26 h4 M37 23 h2" fill="none" stroke="#c4d3de" stroke-width="1"/></g>
+    <path d="M22 32 Q27 29 32 32 Q37 29 42 32 Q38 36 32 33 Q26 36 22 32 Z" fill="#d9d9e3"/>
+    <path d="M29 36 Q32 37.5 35 36" fill="none"/>
+    </g>`,
+
   /* Adrian, muskulös: Schrank oben, Zahnstocher unten. Zwei Arm-Gruppen (idle / Doppelbizeps). */
   adrian: `
     <rect x="25" y="53" width="5" height="7" fill="#2e3a5c"/><rect x="34" y="53" width="5" height="7" fill="#2e3a5c"/>
@@ -825,15 +1029,17 @@ const ART = {
     <rect x="47" y="25" width="3" height="3" fill="${O}" ${N}/>
     <path d="M53 28 L59 30 L53 32 Z" fill="#e0a23a"/>`,
 
-  ballTop: `
-    <path d="M8 34 A24 24 0 0 1 56 34 L50 30 L44 36 L38 30 L32 36 L26 30 L20 36 L14 30 Z" fill="#f5c542"/>
-    <path d="M14 26 Q17 16 26 13" fill="none" stroke="#fff6c8" stroke-width="3"/>
-    <g fill="#fff4d6" ${N}><polygon points="${starPts(22, 24, 3, 1.3)}"/><polygon points="${starPts(31, 16, 3, 1.3)}"/><polygon points="${starPts(41, 15, 3, 1.3)}"/><polygon points="${starPts(47, 24, 3, 1.3)}"/><polygon points="${starPts(35, 25, 3, 1.3)}"/></g>`,
-  ballBottom: `
-    <path d="M8 34 L14 30 L20 36 L26 30 L32 36 L38 30 L44 36 L50 30 L56 34 A24 24 0 0 1 8 34 Z" fill="#fff4d6"/>
-    <path d="M17 46 Q24 54 34 55" fill="none" stroke="#e6d6a8" stroke-width="2"/>
-    <polygon points="${starPts(32, 37, 9, 4)}" fill="#d63a3a"/>
-    <polygon points="${starPts(32, 37, 4, 1.8)}" fill="#fff4d6" ${N}/>`,
+  /* Goldenes Apapika-Sackerl: zwei Teile wie früher der Ball (Oberteil klappt beim Öffnen weg). Kein Schriftzug, kein Logo. */
+  sackerlTop: `
+    <path d="M24 14 Q32 0 40 14" fill="none" stroke="#a0693a" stroke-width="3"/>
+    <path d="M12 26 L14 14 L18 18 L22 12 L26 18 L30 12 L34 18 L38 12 L42 18 L46 12 L50 16 L52 26 Z" fill="#ffd95a"/>
+    <g fill="#fff6c8" ${N}><polygon points="${starPts(20, 8, 3, 1.3)}"/><polygon points="${starPts(46, 6, 3, 1.3)}"/></g>`,
+  sackerlBottom: `
+    <path d="M14 26 L50 26 L54 58 Q32 62 10 58 Z" fill="#f5c542"/>
+    <path d="M14 26 L20 58 M50 26 L44 58" fill="none" stroke="#d9a520" stroke-width="2"/>
+    <path d="M18 44 Q24 52 34 53" fill="none" stroke="#fff6c8" stroke-width="2"/>
+    <polygon points="${starPts(32, 42, 8, 3.6)}" fill="#d63a3a"/>
+    <polygon points="${starPts(32, 42, 3.5, 1.6)}" fill="#fff4d6" ${N}/>`,
 
   giftBox: `
     <rect x="10" y="30" width="44" height="30" rx="2" fill="#d63a3a"/>
@@ -864,7 +1070,7 @@ const ART = {
 
 const SPR = {};
 Object.keys(ART).forEach(k => { SPR[k] = S(ART[k]); });
-SPR.ball = S(ART.ballBottom + ART.ballTop);
+SPR.sackerl = S(ART.sackerlBottom + ART.sackerlTop);
 SPR.phone = '<svg viewBox="0 0 64 64" aria-hidden="true"><rect x="20" y="6" width="24" height="52" rx="5" fill="#fff" stroke="' + O + '" stroke-width="3"/><rect x="24" y="12" width="16" height="38" fill="#f2a0b8"/><circle cx="32" cy="54" r="2" fill="' + O + '"/></svg>';
 
 /* Köpfe (Ausschnitte der Figuren) für Reiseroute und Gutschein */
@@ -874,7 +1080,8 @@ const HEAD = {
   alma: S(ART.alma, '2 4 60 38'),
   toni: S(ART.toni, '12 2 40 38'),
   christina: S(ART.cup, '0 2 64 50'),
-  adrian: S(ADRIAN_HEAD, '8 4 42 34')
+  adrian: S(ADRIAN_HEAD, '8 4 42 34'),
+  benno: S(ART.benno, '14 2 40 36') // Kopfbild in der Leiste des Bim-Rätsels
 };
 
 /* Kleine Zeichen */
@@ -961,6 +1168,16 @@ const BG = {
       <div class="kanal"></div>
       <div class="karton"></div>
     </div>`,
+  /* In der Bim (v3.4): Wiener Rot-Weiß, Fensterband mit durchlaufender Häuserzeile, Halteschlaufen, Entwerter */
+  bim: `<div class="bg bg-bim ruckel">
+      <div class="boden"></div>
+      <div class="fenster"><div class="lay haeuser"></div><i class="holm"></i><i class="holm h2"></i><i class="holm h3"></i></div>
+      <div class="led"><i>LINIE 12 · NÄCHSTER HALT: 4. STOCK (KEIN LIFT)</i></div>
+      <div class="rail"></div>
+      <div class="schlaufe"></div><div class="schlaufe l2"></div><div class="schlaufe l3"></div><div class="schlaufe l4"></div><div class="schlaufe l5"></div>
+      <div class="bsitz"></div><div class="bsitz s2"></div>
+      <div class="stange"></div><div class="stange st2"><div class="entwerter"></div></div>
+    </div>`,
   stairs: `<div class="bg bg-stairs">
       <div class="fliesen"></div>
       <div class="stock">4. STOCK (KEIN LIFT)</div>
@@ -999,6 +1216,33 @@ function fillText(s, vars) {
 function playerDamage(enemy, idx, atk) {
   const f = (enemy.mult && atk && enemy.mult[atk]) || 100;
   return Math.ceil((idx === 0 ? 45 : 34) * f * enemy.hp / 10000);
+}
+
+/* Varianten je Bim-Ergebnis: Ein Text (Story-Schritt, Abspannzeile) darf ein Objekt { def, solved, helped, toni } sein.
+   key = game.bim; fehlt die Variante, gilt def. Kein Treffer (undefined) = der Eintrag entfällt für dieses Ergebnis. */
+function pickVar(t, key) {
+  return (t && typeof t === 'object') ? (t[key] ?? t.def) : t;
+}
+
+/* Bim-Rätsel: die Regel. In Ordnung = die Buchstaben springen im ABC nie zurück (gleiche Nachbarn erlaubt). */
+function inOrder(w) {
+  for (let i = 1; i < w.length; i++) if (w[i] < w[i - 1]) return false;
+  return true;
+}
+/* Urteil zu einem Schein der Tafel, z. B. „KLO: in Ordnung. Ja, wirklich. …“ */
+function bimVerdict(w) {
+  return fillText(BIM.text.verdict[inOrder(w) ? 0 : 1], { W: w, S: BIM.say[w] });
+}
+/* Prüfung: bestanden, wenn genau die Scheine des Satzes gewählt sind, die in Ordnung sind (Mengen-Vergleich) */
+function bimExamOk(setIdx, picked) {
+  const want = BIM.exam[setIdx].filter(inOrder), got = new Set(picked);
+  return got.size === want.length && want.every(w => got.has(w));
+}
+/* Meisterstück: neue Sitzreihe, in der die Plätze i und j getauscht sind */
+function bimSwap(seats, i, j) {
+  const s = seats.slice();
+  s[i] = seats[j]; s[j] = seats[i];
+  return s;
 }
 
 /* Level sind rein kosmetisch: Start-Lv. + eigene Aufstiege dieses Kindes */
@@ -1064,6 +1308,7 @@ function battleTurn(st, idx) {
     ev.push({ hp: 'p', val: st.pHP });
     if (sc.status) { st.pStatus = sc.status; ev.push({ status: 'p', val: sc.status }); }
     ev.push({ say: fillText(sc.text, v), label: atk });
+    (sc.after || []).forEach(a => ev.push({ say: fillText(a.say, v), label: a.label }));
     if (st.pHP > 0 && st.pHP * 5 < st.p.hp) ev.push({ low: true });
     st.round++;
     if (st.round >= 4) {
@@ -1160,7 +1405,8 @@ function battleTurn(st, idx) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { TEXT, TEAM, HERO, ENEMIES, SCENES, CHAPTERS, VOUCHER, CREDITS, FLOW, LOOT, SPR, BG, fillText, playerDamage, displayLevel, newBattle, subLine, battleTurn };
+  module.exports = { TEXT, TEAM, HERO, ENEMIES, SCENES, CHAPTERS, VOUCHER, CREDITS, FLOW, LOOT, SPR, BG, fillText, playerDamage, displayLevel, newBattle, subLine, battleTurn,
+    BIM, pickVar, inOrder, bimVerdict, bimExamOk, bimSwap };
 }
 
 /* =====================================================================
@@ -1178,8 +1424,10 @@ if (typeof document !== 'undefined') (function () {
   let drizzle = null, drizzleStart = null, drizzleEnd = null;
   let pKeyCur = null;
   function newGame(done) {
+    // bim: Ergebnis der Bim-Szene ('solved' | 'helped' | 'toni'), bimPrev: das des vorigen Durchgangs, ticketOk: Strafzettel gezwickt
     return { wins: 0, loot: [], pieped: false, last: null, done: !!done,
-      lv: { alma: 0, toni: 0 }, hpLeft: { alma: TEAM.alma.hp, toni: TEAM.toni.hp } };
+      lv: { alma: 0, toni: 0 }, hpLeft: { alma: TEAM.alma.hp, toni: TEAM.toni.hp },
+      bim: null, bimPrev: null, ticketOk: false };
   }
   let game = newGame(false);
 
@@ -1279,8 +1527,9 @@ if (typeof document !== 'undefined') (function () {
     if (blink && (changed || blink === 'force')) { c.classList.remove('blink'); void c.offsetWidth; c.classList.add('blink'); }
   }
   function renderBag() {
+    // Platz 2 (Strafzettel) trägt nach dem Bim-Rätsel ein goldenes ✓: Benno hat ihn „IN ORDNUNG“ gezwickt
     $('#bag').innerHTML = LOOT.map((k, i) => game.loot.indexOf(k) >= 0
-      ? '<div class="slot">' + SPR[k] + '</div>'
+      ? '<div class="slot' + (i === 1 && game.ticketOk ? ' ok' : '') + '">' + SPR[k] + '</div>'
       : '<div class="slot empty">' + (i === 3 ? '?' : SPR[k]) + '</div>').join('');
   }
   async function lootFly(k) {
@@ -1318,15 +1567,19 @@ if (typeof document !== 'undefined') (function () {
     const a = $('#scene [data-id="' + speaker.toLowerCase() + '"]');
     if (a) a.classList.toggle('talk', on);
   }
+  /* opts: auto (schnell, kein Tap, 200 ms Nachlauf) · dots · nowait (schnell, kein Pfeil, wartet auf nichts – die Zeile bleibt
+     stehen, bis die nächste kommt) · who (Figur, die spricht, wenn das Etikett sie nicht nennt, z. B. „???“ → benno) */
   function say(speaker, text, opts) {
+    if (typing && finishType) finishType(); // läuft noch eine Zeile (nowait), endet sie sofort
     resetTextbox();
     const label = $('#tb-label');
     label.textContent = speaker || '';
     label.dataset.sp = speaker || '';
     const typed = $('#tb-typed'), ghost = $('#tb-ghost'), arrow = $('#tb-arrow');
     const chars = Array.from(text);
+    const who = (opts && opts.who) || speaker;
     let i = 0;
-    setTalking(speaker, true);
+    setTalking(who, true);
     return new Promise(res => {
       typing = true;
       ghost.textContent = text;
@@ -1334,7 +1587,8 @@ if (typeof document !== 'undefined') (function () {
         clearTimeout(typeTimer);
         typing = false; finishType = null;
         typed.textContent = text; ghost.textContent = '';
-        setTalking(speaker, false);
+        setTalking(who, false);
+        if (opts && opts.nowait) { res(); return; }
         if (opts && opts.auto) {
           // Automatische Zeile: kein Pfeil, kein Tap – bleibt stehen, bis die nächste Seite kommt
           sleep(200).then(res);
@@ -1353,7 +1607,7 @@ if (typeof document !== 'undefined') (function () {
         pending = () => { pending = null; arrow.classList.add('hidden'); res(); };
       };
       finishType = done;
-      const tick = opts && opts.auto ? 9 : 16;
+      const tick = opts && (opts.auto || opts.nowait) ? 9 : 16;
       const step = () => {
         if (paused) { typeTimer = setTimeout(step, 60); return; }
         i++;
@@ -1364,9 +1618,11 @@ if (typeof document !== 'undefined') (function () {
       typeTimer = setTimeout(step, tick);
     });
   }
-  /* items: Strings oder {label, sub, cls} */
-  function choose(items, prompt) {
+  /* items: Strings oder {label, sub, cls}; speaker (optional) = Etikett, wenn eine Figur die Frage stellt */
+  function choose(items, prompt, speaker) {
+    if (typing && finishType) finishType();
     resetTextbox();
+    if (speaker) { $('#tb-label').textContent = speaker; $('#tb-label').dataset.sp = speaker; }
     const tb = $('#textbox');
     tb.classList.add('choice');
     tb.classList.toggle('single', !prompt);
@@ -1412,6 +1668,7 @@ if (typeof document !== 'undefined') (function () {
   }
   function setScene(sc, pKey) {
     const el = $('#scene');
+    $$('.lootfly').forEach(e => e.remove()); // ein Beute-Flug der vorigen Szene fliegt nicht ins neue Bild
     el.className = '';
     el.innerHTML = BG[sc.bg] + (sc.extra || '') + '<div class="tint"></div>' + (sc.actors || []).map(a => actorHTML(a)).join('');
     setChapter(sc.ch);
@@ -1488,7 +1745,26 @@ if (typeof document !== 'undefined') (function () {
       setScene(SCENES.wohnung.after, pKeyCur);
       await fadeIn();
     },
-    shakeMore: () => { const g = $('#scene .gift'); if (g) g.classList.add('more'); }
+    shakeMore: () => { const g = $('#scene .gift'); if (g) g.classList.add('more'); },
+    wait: async ms => { await sleep(+ms); },
+    // Bim: Tonis Furzkanone in groß – Knall-Blase über Toni, sieben wachsende Wolken zum Herrn, Druckwelle bei ihm
+    // (entfällt bei reduzierter Bewegung)
+    furz: async () => {
+      fxPart({ at: [45, 70], move: 'grow', dur: 900, html: '<b class="fx-shout furz">PFFFRRT!</b>' });
+      for (let i = 0; i < 7; i++) {
+        fxPart({ at: [45, 87], to: [79, 56 + (i % 3) * 6], move: 'puff', s0: .6, s1: 1.6 + i * .28, dur: 520, delay: i * 70, html: '<i class="fx-cloud"></i>' });
+      }
+      fxPart({ at: [79, 60], move: 'wave', s1: 3.2, dur: 600, delay: 470, html: '<i class="fx-cloud death"></i>' });
+      await sleep(reduced ? 0 : 620);
+    },
+    weg: id => { const a = actor(id); if (a) a.classList.add('weg'); },
+    gerade: id => { const a = actor(id); if (a) { a.classList.remove('wirr', 'zange'); a.classList.add('gerade'); } },
+    // Benno entwertet den Strafzettel: goldenes ✓ auf Platz 2 im Beutel
+    zwick: () => {
+      game.ticketOk = true; renderBag();
+      const s = $$('#bag .slot')[1]; if (s) s.classList.add('got');
+      emote('benno', '✓');
+    }
   };
   async function runFx(fx) {
     if (!fx) return;
@@ -1498,15 +1774,19 @@ if (typeof document !== 'undefined') (function () {
       if (fn) await fn(parts[1], parts[2]);
     }
   }
+  /* Schritt: [Sprecher, Text, Effekte, Optionen für say()] oder ['?', Frage, Knöpfe, Zweige].
+     Text/Frage dürfen Varianten je Bim-Ergebnis sein (pickVar); ohne Text entfällt der Schritt samt Effekten. */
   async function runSteps(steps, vars) {
     for (const st of steps) {
+      const t = pickVar(st[1], game.bim);
+      if (!t) continue;
       if (st[0] === '?') {
-        const i = await choose(st[2], st[1]);
+        const i = await choose(st[2], t);
         await runSteps(st[3][i], vars);
         continue;
       }
       await runFx(st[2]);
-      await say(st[0], fillText(st[1], vars), { dots: [].concat(st[2] || []).indexOf('dots') >= 0 });
+      await say(st[0], fillText(t, vars), Object.assign({ dots: [].concat(st[2] || []).indexOf('dots') >= 0 }, st[3]));
     }
   }
   async function story(sc, pKey) {
@@ -1517,9 +1797,245 @@ if (typeof document !== 'undefined') (function () {
     await runSteps(sc.steps, pKey ? { P: TEAM[pKey].short, Q: TEAM[other(pKey)].short } : {});
   }
 
+  /* ---------- Bim: Szene und Rätsel „IN ORDNUNG – Die Wortkontrolle“ ---------- */
+  async function bim() {
+    const sc = SCENES.bim;
+    await story(sc, null);
+    let res = await choose(sc.ask[2].map(l => ({ label: l, cls: 'say' })), sc.ask[1], sc.ask[0]) === 0 ? null : 'toni';
+    if (!res) {
+      await runSteps(sc.yes);
+      res = await bimPuzzle();
+      if (res === 'toni') await runSteps(sc.quit);
+    }
+    game.bim = res;
+    await runSteps(res === 'toni' ? sc.toni : sc.out);
+  }
+  /* Das Rätsel läuft als Overlay #bimwrap im Szenenbild; die Textbox darunter zeigt Urteile und Seiten.
+     Vier Phasen: tafel (Regel entdecken) → pruef (anwenden) → meister (herstellen) → frage (die versteckte Ebene).
+     Liefert 'solved', 'helped' (Regel per Tipp 4 aufgelöst) oder 'toni' (Dauer-Ausgang).
+     Tipp-Sicherheit: Jeder Klick im Overlay läuft über einen einzigen Handler und zählt nur, solange die Schleife
+     auf eine Eingabe wartet; während Tipp-Seiten und Rückfragen ist das Overlay gesperrt (Taps gehen an die Textbox). */
+  async function bimPuzzle() {
+    const T = BIM.text, Q = T.who;
+    const S = { phase: 'tafel', punched: new Set(BIM.pre), taps: 0, fails: 0, tip: 0, revealed: false, tried: false,
+      examSet: game.bimPrev ? 1 : 0, picked: new Set(), gagDone: false,
+      seats: BIM.master.split(''), sel: -1, swaps: 0, mTip: 0, gone: new Set(), bang: false };
+    const wrap = addEl($('#scenewrap'), 'lock', '<div class="bim-bar"><div class="bim-kopf wirr">' + HEAD.benno + '</div>' +
+      '<div class="bim-titel"></div><div class="bim-btns"></div></div><div class="bim-grid"></div>');
+    wrap.id = 'bimwrap';
+    const kopf = $('.bim-kopf', wrap), bar = $('.bim-btns', wrap), grid = $('.bim-grid', wrap);
+    let waiter = null, t0 = 0, line = 0, last = null, alive = true, res = null, glideNo = 0;
+
+    const lock = () => { wrap.classList.add('lock'); activeButtons = []; };
+    // Freigabe mit 250-ms-Schutz; Tasten 1/2/3 = Knopfleiste, in der Schlussfrage = die drei Karten
+    const arm = () => {
+      wrap.classList.remove('lock'); t0 = performance.now();
+      activeButtons = S.phase === 'frage' ? $$('.bc', grid) : $$('.btn', bar);
+    };
+    const page = (sp, text) => say(sp, text, { who: sp === Q ? 'benno' : '' });
+    // Dauerzeile ohne Tipp-Pflicht; die letzte wird gemerkt und nach einer verneinten Rückfrage wieder gezeigt
+    const tell = (sp, text) => { last = [sp, text]; line++; say(sp, text, { nowait: true, who: sp === Q ? 'benno' : '' }); };
+    const react = ok => { if (!reduced) animate(kopf, ok ? 'nick' : 'schuettel', 300); };
+    const klar = () => { kopf.classList.remove('wirr'); kopf.classList.add('gerade'); };
+    const bang = on => { S.bang = on; const b = $('[data-a="tipp"]', bar); if (b) b.classList.toggle('bang', on); };
+    const blink = ws => ws.forEach(w => { animate($('[data-w="' + w + '"]', grid), 'blink', 900); });
+    const next = () => new Promise(r => { waiter = r; });
+    wrap.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('button');
+      if (!b || b.disabled || paused || !waiter || wrap.classList.contains('lock') || performance.now() - t0 < 250) return;
+      const w = waiter; waiter = null;
+      w(b.dataset);
+    });
+
+    const btn = (a, label, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-a="' + a + '">' + btnHTML(label) + '</button>';
+    const title = () => {
+      $('.bim-titel', wrap).innerHTML = '<b>' + esc(T.title[S.phase]) + '</b>' +
+        (S.phase === 'tafel' ? '<small>' + esc(fillText(T.count, { n: S.punched.size, m: BIM.board.length })) + '</small>' : '');
+    };
+    function render() {
+      const p = S.phase, toni = btn('toni', SCENES.bim.ask[2][1], 'say gag');
+      grid.className = 'bim-grid ' + p;
+      if (p === 'tafel') {
+        grid.innerHTML = BIM.board.map(w => {
+          const z = S.punched.has(w), ok = inOrder(w);
+          return '<button type="button" class="bt' + (z ? ' zw ' + (ok ? 'ok' : 'no') : '') + '" data-a="word" data-w="' + w + '"><b>' + w + '</b>' +
+            '<small>' + (z ? esc(ok ? T.ok : T.no) : '') + '</small></button>';
+        }).join('');
+        bar.innerHTML = btn('pruef', T.btn.exam, 'w1') + btn('tipp', T.btn.tip) + toni;
+      } else if (p === 'pruef') {
+        grid.innerHTML = BIM.exam[S.examSet].map(w => '<button type="button" class="bt" data-a="pick" data-w="' + w + '" aria-pressed="false"><b>' + w + '</b>' +
+          '<small>' + esc(T.stamp) + '</small></button>').join('');
+        bar.innerHTML = btn('abgeben', T.btn.submit, 'w1') + btn('zurueck', T.btn.back) + toni;
+      } else if (p === 'meister') {
+        grid.innerHTML = S.seats.map((c, i) => '<button type="button" class="bs" data-a="seat" data-i="' + i + '"><b>' + c + '</b></button>').join('');
+        bar.innerHTML = btn('tipp', T.btn.tip) + toni;
+      } else {
+        grid.innerHTML = BIM.cards.map((c, i) => '<button type="button" class="bc" data-a="card" data-i="' + i + '"><i>' + (i + 1) + '</i><span>' + esc(c) + '</span></button>').join('');
+        bar.innerHTML = btn('tipp', T.btn.tip);
+      }
+      title(); bang(S.bang);
+    }
+    // Schein zwicken (bleibt markiert); true, wenn er noch nicht gezwickt war
+    const punch = w => {
+      if (S.punched.has(w)) return false;
+      S.punched.add(w);
+      const b = $('[data-w="' + w + '"]', grid), ok = inOrder(w);
+      b.classList.add('zw', ok ? 'ok' : 'no'); $('small', b).textContent = ok ? T.ok : T.no;
+      title();
+      return true;
+    };
+    const mark = () => $$('.bs', grid).forEach((b, i) => b.classList.toggle('sel', i === S.sel));
+    /* Zwei Sitze tauschen: Die Sitze bleiben stehen, die Buchstaben (Fahrgäste) gleiten vom alten auf den neuen Platz
+       (reduzierte Bewegung: sofort). Der Tausch gilt sofort, das Gleiten läuft nebenher (das Promise endet mit ihm) –
+       so geht kein Tipp verloren, der währenddessen kommt, und weil kein Knopf wandert, trifft auch keiner den falschen.
+       Tauscht ein Sitz erneut, während sein Buchstabe noch gleitet, beginnt das Gleiten neu (glideNo schützt das jüngste). */
+    function swap(i, j) {
+      const bs = $$('.bs', grid), d = bs[j].offsetLeft - bs[i].offsetLeft;
+      S.seats = bimSwap(S.seats, i, j);
+      [i, j].forEach(k => { $('b', bs[k]).textContent = S.seats[k]; });
+      if (reduced) return Promise.resolve();
+      const no = String(++glideNo);
+      [[i, d], [j, -d]].forEach(([k, x]) => { bs[k].classList.remove('glide'); $('b', bs[k]).style.transform = 'translateX(' + x + 'px)'; bs[k].dataset.g = no; });
+      void grid.offsetWidth;
+      [i, j].forEach(k => { bs[k].classList.add('glide'); $('b', bs[k]).style.transform = ''; });
+      return sleep(260).then(() => { [i, j].forEach(k => { if (bs[k].dataset.g === no) bs[k].classList.remove('glide'); }); });
+    }
+    async function meister() {
+      S.phase = 'meister'; S.bang = false; render();
+      await page(Q, T.master.intro);
+      arm(); tell(Q, T.master.how);
+      sleep(60000).then(() => { if (alive && S.phase === 'meister') bang(true); });
+    }
+    // Die Reihe ist in Ordnung: Sitze rasten nacheinander ein, dann geht es zur Schlussfrage
+    async function ordnung() {
+      lock();
+      for (const b of $$('.bs', grid)) { b.classList.add('ok'); await sleep(reduced ? 0 : 90); }
+      react(true);
+      await page(Q, T.master.done);
+      S.phase = 'frage'; S.bang = false; render();
+      await page(Q, T.ask);
+      arm();
+    }
+    // Rückfrage in der Textbox; bei Nein (Knopf 2) bleibt alles, wie es war
+    async function confirm(q) {
+      lock();
+      if (await choose(q.slice(1), q[0]) === 0) return true;
+      arm(); if (last) tell(last[0], last[1]);
+      return false;
+    }
+
+    render();
+    actor('benno').classList.add('zange'); // er zückt die Zwickzange
+    await page(Q, T.intro[0]);
+    blink(BIM.pre);
+    await page(Q, T.intro[1]);
+    last = [Q, T.intro[1]]; // bleibt stehen und kommt nach einer verneinten Rückfrage wieder
+    arm();
+    sleep(90000).then(() => { if (alive && S.phase === 'tafel') bang(true); });
+
+    while (!res) {
+      const a = await next(), p = S.phase;
+      if (a.a === 'toni') { if (await confirm(T.quit)) res = 'toni'; }
+      else if (a.a === 'word') {
+        const neu = punch(a.w), v = bimVerdict(a.w);
+        if (neu) S.taps++;
+        react(inOrder(a.w)); tell(Q, v);
+        if (neu && S.taps === 12 && !S.tried) bang(true);
+        if (neu && S.punched.size === BIM.board.length) {
+          // der letzte Schein: erst sein Urteil lesen lassen, dann – wenn inzwischen nichts anderes kam – der Wink zur Prüfung
+          const n = line;
+          sleep(500 + 54 * Array.from(v).length).then(() => { if (alive && n === line && !wrap.classList.contains('lock')) tell(Q, T.all); });
+        }
+      } else if (a.a === 'pruef') {
+        if (S.taps < 5) tell(Q, T.early);
+        else { S.tried = true; S.phase = 'pruef'; S.picked.clear(); render(); arm(); tell(Q, T.exam); }
+      } else if (a.a === 'zurueck') { S.phase = 'tafel'; render(); arm(); tell(Q, T.intro[0]); }
+      else if (a.a === 'pick') {
+        const on = !S.picked.has(a.w), b = $('[data-w="' + a.w + '"]', grid);
+        S.picked[on ? 'add' : 'delete'](a.w);
+        b.classList.toggle('sel', on); b.setAttribute('aria-pressed', on);
+      } else if (a.a === 'abgeben') {
+        if (!S.picked.size) { tell(Q, T.exam); continue; } // leere Abgabe zählt nicht als Versuch
+        lock();
+        if (bimExamOk(S.examSet, Array.from(S.picked))) {
+          klar(); react(true);
+          await page(Q, T.pass);
+          await meister();
+        } else {
+          // nur bestanden / nicht bestanden – nie, welcher Schein oder wie viele
+          S.fails++; react(false);
+          if (S.fails === 1) await page(Q, T.fail[0]);
+          await page(Q, T.fail[1]);
+          if (!S.gagDone) { S.gagDone = true; await page(null, T.gag[0]); await page(Q, T.gag[1]); }
+          S.examSet = 1 - S.examSet;
+          if (S.fails === 2) S.bang = true;
+          // zurück an die Tafel, mit ihrer Dauerzeile (sonst käme nach einer verneinten Rückfrage die Zeile der Prüfung wieder)
+          S.phase = 'tafel'; render(); arm(); tell(Q, T.intro[0]);
+        }
+      } else if (a.a === 'tipp' && p === 'tafel') {
+        bang(false);
+        if (S.tip < T.tips.length) {
+          const t = T.tips[S.tip++];
+          if (S.tip === 2) { BIM.hint.forEach(punch); blink(BIM.hint); }
+          tell(t[0], t[1]);
+        } else if (await confirm(T.reveal)) {
+          S.revealed = true; klar();
+          await page(Q, T.solve[0]); await page(Q, T.solve[1]);
+          await meister();
+        }
+      } else if (a.a === 'tipp' && p === 'meister') {
+        bang(false);
+        if (++S.mTip === 1) tell(Q, T.master.tip);
+        else {
+          // er setzt sie selber um: Platz für Platz der richtige Fahrgast
+          lock(); S.sel = -1; mark();
+          await say(Q, T.master.auto, { auto: true, who: 'benno' });
+          const ziel = S.seats.slice().sort();
+          for (let i = 0; i < ziel.length; i++) {
+            if (S.seats[i] === ziel[i]) continue;
+            await sleep(reduced ? 300 : 160);
+            await swap(i, S.seats.indexOf(ziel[i], i + 1));
+          }
+          await ordnung();
+        }
+      } else if (a.a === 'tipp') tell(Q, T.askTip);
+      else if (a.a === 'seat') {
+        const i = +a.i, j = S.sel;
+        if (j < 0 || j === i) { S.sel = j === i ? -1 : i; mark(); }
+        else {
+          S.sel = -1; mark(); S.swaps++;
+          const g = swap(j, i); // nicht abwarten: Tipps während des Gleitens zählen
+          if (inOrder(S.seats.join(''))) { await g; await ordnung(); }
+          else if (S.swaps === 10) bang(true);
+        }
+      } else if (a.a === 'card') {
+        const i = +a.i, b = $$('.bc', grid)[i];
+        lock();
+        if (i === BIM.cards.length - 1) {
+          b.classList.add('hit'); react(true);
+          await page(Q, T.answer[i]);
+          res = S.revealed ? 'helped' : 'solved';
+        } else {
+          // kein Irrtum kostet etwas: die Karte bekommt ihr ✓ und ist gesperrt
+          S.gone.add(i); b.classList.add('gone'); b.disabled = true; react(false);
+          await page(Q, T.answer[i]);
+          arm();
+        }
+      }
+    }
+    alive = false; activeButtons = [];
+    wrap.classList.add('lock', 'out');
+    await sleep(reduced ? 0 : 250);
+    wrap.remove();
+    return res;
+  }
+
   /* ---------- Start ---------- */
   function renderStart() {
     const t = TEXT.start;
+    // Zweiter Durchgang: Wer die Bim zuletzt per Toni verlassen hat, wird an das offene Rätsel erinnert
+    const foot = !game.done ? t.footer : (game.bimPrev === 'toni' ? t.footerBim : t.footerAgain);
     const arr = Array.from(t.title);
     const logo = arr.map((ch, i) => {
       const k = i - (arr.length - 1) / 2;
@@ -1540,7 +2056,7 @@ if (typeof document !== 'undefined') (function () {
         '</div>' +
       '</div>' +
       '<div class="st-team"><div class="s s-alma spr">' + SPR.alma + '</div><div class="s s-stef spr">' + SPR.stefanieSleep + '</div><div class="s s-toni spr">' + SPR.toni + '</div></div>' +
-      '<footer class="st-foot">' + esc(game.done ? t.footerAgain : t.footer) + '<small>' + esc(t.copyright) + '</small></footer>';
+      '<footer class="st-foot">' + esc(foot) + '<small>' + esc(t.copyright) + '</small></footer>';
   }
   async function startScreen() {
     setChapter('bedroom');
@@ -2027,7 +2543,7 @@ if (typeof document !== 'undefined') (function () {
         '<p>' + esc(c.text).replace(/\S+-\S+-\S+/g, m => '<span class="nw">' + m + '</span>') + '</p>' +
         '</div>').join('<div class="v-plus">+</div>') + '</div>' +
       '<div class="v-foot">' + esc(v.foot) + '</div>' +
-      '<div class="v-mini">' + esc(v.mini) + '</div>' +
+      '<div class="v-mini">' + esc(v.mini) + ' <i class="v-note">' + esc(v.note).replace(' – ', '&nbsp;–&nbsp;') + '</i></div>' +
       '<div class="v-btns"><button type="button" class="btn" id="btn-credits">' + btnHTML(TEXT.credits) + '</button>' +
       '<button type="button" class="btn alt" id="btn-replay">' + btnHTML(TEXT.replay) + '</button></div>';
   }
@@ -2076,19 +2592,22 @@ if (typeof document !== 'undefined') (function () {
     drizzle = null;
     $('#confetti').innerHTML = '';
   }
+  // Dauer des Abspanns; die CSS-Animationen crroll (gleiche Dauer) sowie crfries und crgroup (80 % davon) gehören dazu
+  const CREDITS_MS = 24000;
   async function credits() {
     const c = $('#credits');
     const fr = (k, cls, extra) => '<div class="c ' + (cls || '') + '"' + (extra || '') + '>' + SPR[k] + '</div>';
-    c.innerHTML = '<div class="cr-roll">' + CREDITS.map(l =>
-      l === '' ? '<p class="sp"></p>' : (l[0] === '#' ? '<p class="h">' + esc(l.slice(1)) + '</p>' : (l[0] === '!' ? '<p class="xl">' + esc(l.slice(1)) + '</p>' : '<p>' + esc(l) + '</p>'))).join('') + '</div>' +
+    // Zeilen dürfen Varianten je Bim-Ergebnis sein (pickVar); ohne Treffer entfällt die Zeile
+    c.innerHTML = '<div class="cr-roll">' + CREDITS.map(l => pickVar(l, game.bim)).filter(l => l != null).map(l =>
+      l === '' ? '<p class="sp"></p>' : (l[0] === '#' ? '<p class="h">' + esc(l.slice(1)) + '</p>' : (l[0] === '!' ? '<p class="xl">' + esc(l.slice(1)) + '</p>' : (l[0] === '~' ? '<p class="hz">' + esc(l.slice(1)) + '</p>' : '<p>' + esc(l) + '</p>')))).join('') + '</div>' +
       '<div class="cr-fade"></div><div class="cr-fries">' +
       fr('stefanie') + fr('alma', 'k') + fr('toni', 't') + fr('christof', 'bett') + fr('schaffner') + fr('sandler') +
       fr('taube', 'tb', ' style="transform:scaleX(-1)"') + fr('adrian', 'flexmarch') + '<div class="c fc flipc" data-p="4">' + FLIPCHART + '</div></div>' +
       // Gruppenbild: blendet ein, sobald die Rolle hält – das letzte Bild ist nie leer
       '<div class="cr-group face-joy">' + fr('stefanie') + fr('alma', 'k') + fr('toni', 't') + fr('adrian', 'pose-flex nofinger') +
-      fr('ball', 'bl') + fr('taube', 'tb') + '</div>';
+      fr('sackerl', 'bl') + fr('taube', 'tb') + '</div>';
     c.classList.add('on');
-    await waitSkippable(20000);
+    await waitSkippable(CREDITS_MS);
     c.classList.remove('on'); c.innerHTML = '';
   }
   async function finale() {
@@ -2102,21 +2621,26 @@ if (typeof document !== 'undefined') (function () {
       actorHTML({ id: 'stefanie', sprite: 'stefanie', x: 20, y: 14, h: 62 }) +
       actorHTML({ id: 'adrianBig', sprite: 'adrian', x: 68, y: 14, h: 70 }) +
       actorHTML({ id: 'adrian', sprite: 'adrian', x: 76, y: 14, h: 46, cls: 'nofinger', hidden: true }) +
-      '<div class="ballwrap"><div class="bshadow"></div><div class="ball" style="opacity:0"><div class="half bottom">' + SPR.ballBottom + '</div><div class="half top">' + SPR.ballTop + '</div></div>' +
-      '<div class="cracks"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 30 L44 20 L52 14 L46 2 M36 44 L24 40 L20 30 L6 28 M64 44 L76 38 L82 44 L96 34" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="miter"/></svg></div></div>' +
+      '<div class="ballwrap"><div class="bshadow"></div><div class="ball" style="opacity:0"><div class="half bottom">' + SPR.sackerlBottom + '</div><div class="half top">' + SPR.sackerlTop + '</div></div>' +
+      // drei Lichtstrahlen aus der Öffnung des Sackerls (beim dritten Rascheln)
+      '<div class="cracks"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 22 L50 4 M38 26 L28 10 M62 26 L72 10" fill="none" stroke="#fff6a8" stroke-width="3" stroke-linecap="round"/></svg></div></div>' +
       '<div class="giftwrap"><div class="bshadow"></div><div class="gift"><div class="gbox">' + SPR.giftBox + '</div><div class="rib l"></div><div class="rib r"></div><div class="glid">' + SPR.giftLid + '</div></div></div>';
     hud(false, true); renderBag(); setClock(null);
     await fadeIn();
     const ball = $('.ball', sc), bw = $('.ballwrap', sc);
-    // Übergabe: Adrian spannt einmal an und wirft den Ball einarmig aus der Bizeps-Pose
-    const big = actor('adrianBig');
+    // Übergabe: Adrian spannt an wie zum Wurf, überlegt es sich (Muskelkater) und stellt das Sackerl hin
+    const big = actor('adrianBig'), give = SCENES.finale.give;
     big.classList.add('pose-flex');
     await sleep(reduced ? 0 : 600);
-    animate(big, 'hop', 500);
-    sleep(500).then(() => big.classList.remove('pose-flex'));
+    big.classList.remove('pose-flex');
+    emote('adrianBig', 'sweat');
+    big.classList.add('talk');
+    await say(give[0], give[1], { auto: true });
+    big.classList.remove('talk');
+    await sleep(reduced ? 1400 : 800); // Lesezeit: die Zeile bleibt stehen, bis das Sackerl steht
     ball.style.opacity = ''; bw.classList.add('has');
-    ball.classList.add('throw'); await sleep(reduced ? 300 : 2000);
-    ball.classList.remove('throw');
+    ball.classList.add('setdown'); await sleep(reduced ? 300 : 1200);
+    ball.classList.remove('setdown');
     actor('stefanie').classList.add('fadeout'); actor('adrianBig').classList.add('fadeout');
     sc.classList.add('bright');
     await sleep(600);
@@ -2126,12 +2650,12 @@ if (typeof document !== 'undefined') (function () {
     stef.style.left = '20%'; stef.style.height = '46%';
     actor('adrianBig').remove();
     await runSteps(SCENES.finale.a, {});
-    // Drei Wackler mit Spannungspausen (Eingabe gesperrt)
+    // Drei Wackler mit Spannungspausen (Eingabe gesperrt): es raschelt im Sackerl
     resetTextbox();
     const typed = $('#tb-typed');
     for (let i = 0; i < 3; i++) {
       if (i === 2) { $('.cracks', sc).classList.add('on'); sc.classList.add('fast', 'spoton'); }
-      typed.textContent = ['.', '. .', '. . .'][i];
+      typed.textContent = SCENES.finale.rustle[i];
       const dust = addEl(bw, 'dust');
       await animate(ball, 'wob', 500);
       dust.remove();
@@ -2188,9 +2712,11 @@ if (typeof document !== 'undefined') (function () {
 
   /* ---------- Hauptschleife ---------- */
   function resetGame() {
+    const prev = game.bim;
     game = newGame(true);
+    game.bimPrev = prev; // zweiter Durchgang: die Prüfung beginnt mit dem anderen Satz
     pKeyCur = null;
-    $$('.lootfly').forEach(e => e.remove());
+    $$('.lootfly, #bimwrap').forEach(e => e.remove());
     $('#scene').className = ''; $('#scene').innerHTML = '';
     $('#credits').classList.remove('on'); $('#credits').innerHTML = '';
     $('#wipe').className = ''; $('#vs').classList.remove('on');
@@ -2211,6 +2737,7 @@ if (typeof document !== 'undefined') (function () {
         // Endkampf: Stefanie tritt selbst an – unabhängig von der letzten Teamwahl
         else if (kind === 'battle') await battle(arg, ENEMIES[arg].scripted ? HERO.key : pKey);
         else if (kind === 'win') await story(ENEMIES[arg].win, pKey);
+        else if (kind === 'bim') await bim();
         else if (kind === 'finale') await finale();
         else { pKeyCur = pKey; await story(SCENES[kind], pKey); }
       }
@@ -2258,6 +2785,8 @@ if (typeof document !== 'undefined') (function () {
     document.addEventListener('keydown', e => {
       if (paused || e.repeat) return;
       if (e.key === ' ' || e.key === 'Enter') {
+        // Fokus auf einem Knopf im (freigegebenen) Bim-Rätsel: der Browser klickt ihn selbst (Tab + Enter)
+        if (e.target && e.target.closest && e.target.closest('#bimwrap:not(.lock) button')) return;
         e.preventDefault();
         if (activeButtons.length === 1) activeButtons[0].click();
         else if (!activeButtons.length) onTap();

@@ -107,7 +107,9 @@ html, body {
   line-height: 1.1;
 }
 .btn .bl::before { content: "▶"; font-size: .7em; margin-right: 5px; opacity: 0; vertical-align: 1px; }
-.btn:hover .bl::before, .btn:focus-visible .bl::before, .btn:active .bl::before { opacity: 1; }
+.btn:focus-visible .bl::before, .btn:active .bl::before { opacity: 1; }
+/* Marker beim Überfahren nur mit echter Maus: Am Touch-Gerät bliebe er nach dem Tipp an Knöpfen kleben, die stehen bleiben (Rätsel-Leiste) */
+@media (hover: hover) { .btn:hover .bl::before { opacity: 1; } }
 .btn:focus { outline: none; }
 .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b2b3a; }
 .btn small { display: block; font-size: 10px; font-weight: bold; color: #6b5a30; margin-top: 2px; letter-spacing: 0; }
@@ -160,6 +162,8 @@ html, body {
 #bag .slot.empty svg { filter: brightness(0); opacity: .28; }
 #bag .slot.got { background: #fff4c2; animation: slotpop .35s ease-out; }
 @keyframes slotpop { 40% { transform: scale(1.5); } }
+/* Strafzettel nach dem Bim-Rätsel: goldenes ✓ unten rechts */
+#bag .slot.ok::after { content: "✓"; position: absolute; right: -1px; bottom: -2px; font-size: 12px; line-height: 1; color: #ffcb05; text-shadow: 1px 0 0 #2b2b3a, -1px 0 0 #2b2b3a, 0 1px 0 #2b2b3a, 0 -1px 0 #2b2b3a; }
 #screen-game:not(.hud-clock) #clock, #screen-game:not(.hud-bag) #bag { display: none; }
 .lootfly { position: absolute; z-index: 9; width: 26px; height: 26px; pointer-events: none; animation: lootfly 1.5s ease-in-out both; }
 .lootfly svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -198,6 +202,8 @@ html, body {
 #tb-label[data-sp="CHRISTINA"] { background: #7a5aa6; }
 #tb-label[data-sp="ADRIAN"] { background: #3f88c5; }
 #tb-label[data-sp="WECKER"] { background: #2b2b3a; }
+#tb-label[data-sp="???"] { background: #4a6b5a; }
+#tb-label[data-sp="BENNO"] { background: #2f7a5a; }
 #tb-text {
   position: absolute;
   inset: 0;
@@ -232,11 +238,14 @@ html, body {
 #tb-buttons .btn { min-width: 150px; flex: 0 1 auto; }
 #tb-buttons .btn.gag { min-width: 110px; margin-left: auto; }
 #textbox.single #tb-buttons .btn { margin: 0; }
+/* Gesprochene Antworten (Bim): normale Schreibung, eine Zeile, Wortlaut wird nie gekürzt */
+.btn.say, #tb-buttons .btn.say { text-transform: none; white-space: nowrap; font-size: 15px; padding: 3px 12px; min-width: 150px; }
 
 @media (max-height: 385px), (max-width: 700px) {
   #tb-text { font-size: 16px; }
   #tb-prompt { font-size: 15px; }
   #tb-buttons .btn { font-size: 15px; padding: 3px 10px; }
+  .btn.say, #tb-buttons .btn.say { font-size: 14px; }
   #tb-choice { gap: 4px; padding-top: 9px; padding-bottom: 7px; }
 }
 
@@ -316,6 +325,16 @@ svg .glanz { animation: glanz 3.5s ease-in-out infinite; }
 svg .steam { animation: steam 1.6s ease-in-out infinite; }
 @keyframes steam { 0% { opacity: 0; transform: translateY(3px); } 50% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px); } }
 .taube svg, [data-id="taube"] svg { transform-origin: 45% 100%; animation: peck 3s ease-in-out infinite; }
+/* Benno (Bim): wirr = schwankt, Brille beschlagen, Hut schief · zange = Zwickzange gezückt · gerade = still, Brille klar, Zange erhoben */
+svg .bwank, svg .bhut { transform-box: fill-box; transform-origin: 50% 100%; }
+svg .bhut { transition: transform .3s ease-out; }
+svg .bpup, svg .bz-hoch { display: none; }
+.gerade svg .bpup, .gerade svg .bz-hoch, .zange svg .bz-hoch { display: inline; }
+.gerade svg .beschlag, .gerade svg .bz-tasche, .zange svg .bz-tasche { display: none; }
+.wirr svg .bhut { transform: rotate(-11deg) translate(-2px, 1px); }
+.actor.wirr svg .bwank { animation: torkel 1.6s ease-in-out infinite alternate; }
+@keyframes torkel { from { transform: rotate(-7deg); } to { transform: rotate(7deg); } }
+[data-id="benno"] .eyes { animation-delay: -2.7s; }
 @keyframes peck { 0%, 82%, 100% { transform: rotate(0); } 86%, 94% { transform: rotate(16deg); } 90% { transform: rotate(4deg); } }
 
 .actor {
@@ -330,6 +349,8 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .actor.hid { opacity: 0; transition: none; }
 .actor.exit { opacity: 0; transform: translateX(160%); }
 .actor.exitL { opacity: 0; transform: translateX(-180%); }
+/* Bim, Toni-Weg: den Herrn weht es nach rechts aus dem Bild */
+.actor.weg { transform: translate(320%, -18%) rotate(400deg); opacity: 0; transition: transform .75s ease-in, opacity .1s linear .65s; }
 .actor.flip .in { transform: scaleX(-1); }
 .actor.lookup .in { transform: rotate(-9deg); transform-origin: 50% 100%; }
 .actor.talk .in { animation: bob .3s ease-in-out infinite alternate; }
@@ -595,6 +616,46 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .bg-street .gehsteig { left: 0; right: 0; bottom: 0; height: 16%; background: repeating-linear-gradient(90deg, #b8b8c4 0 38px, #9e9eac 38px 40px); border-top: 3px solid #2b2b3a; z-index: 1; }
 .bg-street .kanal { left: 49%; bottom: 3%; width: 8%; height: 7%; border-radius: 50%; background: repeating-linear-gradient(90deg, #6b6b80 0 3px, #8a8598 3px 6px); border: 2px solid #2b2b3a; z-index: 1; }
 .bg-street .karton { left: 61%; bottom: 1.5%; width: 25%; height: 8%; background: #b98b5e; border: 2px solid #2b2b3a; transform: skewX(-24deg); z-index: 1; box-shadow: inset 0 0 0 2px #a0764a; }
+
+/* Bim (Wiener Straßenbahn, innen): Wand cremeweiß, roter Streifen, grauer Boden */
+.bg-bim { background: linear-gradient(#f1ead8 0 62%, #c0392b 62% 70%, #6c6a74 70% 100%); }
+.bg-bim.ruckel { animation: ruckel .5s steps(2, start) infinite; }
+.bg-bim .fenster { left: 3%; right: 3%; top: 16%; height: 36%; background: linear-gradient(#bfe3ff, #e4f4ff); border: 4px solid #9a9aa6; outline: 3px solid #2b2b3a; border-radius: 10px; overflow: hidden; }
+.bg-bim .fenster > * { position: absolute; }
+.bg-bim .lay { left: 0; right: -600px; bottom: 0; background-repeat: repeat-x; }
+/* Häuserzeile als Silhouette: fünf Häuser je 300-px-Kachel, läuft wie die Hügel im Zug durch */
+.bg-bim .haeuser {
+  height: 88%;
+  background-image:
+    linear-gradient(90deg, transparent 0 6px, #8fa3b8 6px 60px, transparent 60px),
+    linear-gradient(90deg, transparent 0 64px, #7d93aa 64px 112px, transparent 112px),
+    linear-gradient(90deg, transparent 0 118px, #8fa3b8 118px 188px, transparent 188px),
+    linear-gradient(90deg, transparent 0 194px, #7d93aa 194px 236px, transparent 236px),
+    linear-gradient(90deg, transparent 0 242px, #8fa3b8 242px 294px, transparent 294px);
+  background-size: 300px 68%, 300px 100%, 300px 52%, 300px 84%, 300px 62%;
+  background-position: 0 100%;
+  animation: lay300 9s linear infinite;
+}
+.bg-bim .holm { left: 25%; top: 0; bottom: 0; width: 4px; margin-left: -2px; background: #9a9aa6; }
+.bg-bim .holm.h2 { left: 50%; } .bg-bim .holm.h3 { left: 75%; }
+.bg-bim .led { left: calc(50% - 132px); width: 264px; top: 2.5%; height: 16px; z-index: 1; background: #14141f; border: 2px solid #2b2b3a; overflow: hidden; }
+.bg-bim .led i { position: absolute; left: 100%; top: 1px; white-space: nowrap; font-size: 10px; line-height: 10px; color: #ff9f1c; animation: bimled 11s linear infinite; }
+@keyframes bimled { to { transform: translateX(calc(-100% - 264px)); } }
+.bg-bim .rail { left: 0; right: 0; top: 11.5%; height: 5px; background: #9a9aa6; border: 1px solid #2b2b3a; border-width: 1px 0; }
+.bg-bim .schlaufe { left: 13%; top: 13%; width: 4px; height: 8%; background: #5a4030; transform-origin: 50% 0; animation: schlaufe 1.3s ease-in-out infinite alternate; }
+.bg-bim .schlaufe::after { content: ""; position: absolute; left: -6px; top: 100%; width: 16px; height: 13px; border: 3px solid #5a4030; border-radius: 3px 3px 8px 8px; }
+.bg-bim .schlaufe.l2 { left: 31%; animation-delay: -.5s; } .bg-bim .schlaufe.l3 { left: 57%; animation-delay: -.9s; }
+.bg-bim .schlaufe.l4 { left: 68%; animation-delay: -.3s; } .bg-bim .schlaufe.l5 { left: 76%; animation-delay: -.7s; } /* links vom Beutel, auch bei 667 px Breite */
+@keyframes schlaufe { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.bg-bim .stange { left: 46%; top: 12%; bottom: 12%; width: 5px; background: #f5c542; outline: 2px solid #2b2b3a; }
+.bg-bim .stange.st2 { left: 92%; }
+.bg-bim .entwerter { position: absolute; left: -11px; top: 38%; width: 27px; height: 34px; background: #f08a2a; border: 2px solid #2b2b3a; border-radius: 3px; }
+.bg-bim .entwerter::before { content: ""; position: absolute; left: 4px; right: 4px; top: 7px; height: 4px; background: #2b2b3a; }
+.bg-bim .entwerter::after { content: ""; position: absolute; left: 9px; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; background: #3ecf5a; outline: 1px solid #2b2b3a; }
+.bg-bim .bsitz { left: 1.5%; bottom: 21%; width: 11%; height: 29%; background: #c0392b; border: 3px solid #2b2b3a; border-radius: 12px 12px 4px 4px; box-shadow: inset 0 -9px 0 #9a2b20; }
+.bg-bim .bsitz::after { content: ""; position: absolute; left: 50%; top: 100%; width: 5px; height: 12px; margin: 3px 0 0 -3px; background: #9a9aa6; outline: 2px solid #2b2b3a; }
+.bg-bim .bsitz.s2 { left: 14%; }
+.bg-bim .boden { left: 0; right: 0; bottom: 0; height: 30%; background: repeating-linear-gradient(90deg, transparent 0 58px, rgba(0,0,0,.18) 58px 60px); border-top: 3px solid #2b2b3a; z-index: -1; }
 
 /* Stiegenhaus */
 .bg-stairs { background: linear-gradient(#d9e2d0 0 52%, #9bb39a 52% 82%, #6b5a48 82%); }
@@ -1022,6 +1083,7 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .fx-rotz { width: 20px; height: 24px; background: #7ac043; border: 2px solid #2b2b3a; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; position: relative; }
 .fx-rotz::after { content: ""; position: absolute; left: 4px; top: 5px; width: 5px; height: 5px; background: #e6ffc2; border-radius: 50%; }
 .fx-cloud { width: 30px; height: 20px; border-radius: 50%; border: 2px solid #2b2b3a; background: #c8d94a; box-shadow: inset -5px -4px 0 rgba(0,0,0,.12); }
+.fx-shout.furz { color: #4f7a12; background: #eef7b0; font-size: 22px; }
 .fx-cloud.dark { background: #5a5a70; width: 24px; height: 16px; }
 .fx-cloud.death { background: #7ac043; width: 90px; height: 54px; opacity: .85; }
 .fx-drop { width: 9px; height: 13px; background: #9fd3ff; border: 2px solid #2b2b3a; border-radius: 50% 50% 50% 50% / 30% 30% 70% 70%; }
@@ -1046,6 +1108,93 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .fx-frage.o0 { margin-left: -22px; } .fx-frage.o1 { margin-top: -18px; } .fx-frage.o2 { margin-left: 22px; }
 @keyframes fx-orbit { 0% { transform: rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: rotate(360deg); opacity: 0; } }
 .fx-stern { font-size: 18px; color: #ffcb05; text-shadow: 1px 1px 0 #2b2b3a; }
+
+/* ---------- Bim-Rätsel „IN ORDNUNG – Die Wortkontrolle“ ---------- */
+/* Overlay im Szenenbild: Leiste 44 px + Raster; die Textbox darunter bleibt, wie sie ist. Die Leiste ist deckend hinterlegt
+   und verdeckt Uhr, Beutel und Laufschrift ganz; hinter dem Raster schimmert die Bim durch.
+   Höhe bei 667 × 375: 6 + 44 + 6 + 144 + 6 = 206 px; tiny: 4 + 44 + 4 + 140 + 4 = 196 px (Bühnenhöhe ab 317 px);
+   darunter geben die Rasterzeilen nach. */
+#bimwrap {
+  position: absolute; inset: 0; z-index: 9;
+  display: grid; grid-template-rows: 44px minmax(0, 1fr); gap: 6px; padding: 6px 8px;
+  background: rgba(27, 27, 47, .86);
+  cursor: default;
+  animation: bimin .25s ease-out; /* ohne Füllmodus: sonst hielte die Animation die Deckkraft fest und .out blendete nicht aus */
+}
+@keyframes bimin { from { opacity: 0; } }
+#stage.tiny #bimwrap { gap: 4px; padding: 4px 8px; }
+#stage.tiny .bim-grid { gap: 4px; }
+#stage.tiny .bim-bar { margin: -4px -8px 0; padding: 4px 8px 0; }
+/* gesperrt (Tipp-Seiten, Rückfragen): Taps gehen durch das Overlay an die Bühne und blättern die Textbox weiter */
+#bimwrap.lock { pointer-events: none; }
+#bimwrap.lock .bim-btns, #bimwrap.lock .bim-grid { opacity: .6; }
+#bimwrap.out { opacity: 0; transition: opacity .25s; }
+.bim-bar { display: flex; gap: 8px; min-width: 0; margin: -6px -8px 0; padding: 6px 8px 0; background: #1b1b2f; }
+.bim-kopf { flex: 0 0 44px; height: 44px; background: #fffdf2; border: 2px solid #2b2b3a; box-shadow: inset 0 0 0 2px #4a6b5a; overflow: hidden; }
+.bim-kopf svg { display: block; width: 100%; height: 100%; }
+.bim-kopf svg .bz-hoch { display: none; }
+.bim-kopf.nick svg { animation: bimnick .3s ease-in-out; }
+.bim-kopf.schuettel svg { animation: bimnein .3s linear; }
+@keyframes bimnick { 50% { transform: translateY(4px); } }
+@keyframes bimnein { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+.bim-titel { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; overflow: hidden; white-space: nowrap; color: #ffcb05; font-size: 13px; line-height: 1.1; letter-spacing: 1px; }
+.bim-titel small { color: #fff; font-size: 11px; font-weight: bold; letter-spacing: .3px; }
+.bim-btns { display: flex; gap: 8px; flex: 0 0 auto; }
+.bim-btns .btn { min-height: 0; height: 44px; min-width: 96px; padding: 3px 10px; font-size: 15px; }
+.bim-btns .btn.w1 { min-width: 110px; }
+.bim-btns .btn.say { min-width: 150px; font-size: 14px; }
+/* „!“ am TIPP-Knopf: reiner Blickfang, kein Text */
+.bim-btns .btn.bang::after { content: "!"; position: absolute; right: -7px; top: -6px; width: 17px; height: 17px; background: #d63a3a; color: #fff; border: 2px solid #2b2b3a; font-size: 12px; line-height: 13px; text-align: center; animation: bimbang .5s steps(2, start) infinite; }
+@keyframes bimbang { to { transform: translateY(-2px); background: #ff7a5a; } }
+.bim-grid { display: grid; gap: 6px; align-content: center; min-height: 0; }
+.bim-grid.tafel { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 44px)); }
+.bim-grid.pruef { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 66px)); }
+.bim-grid.meister { grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: minmax(0, 64px); }
+.bim-grid.frage { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, minmax(0, 44px)); }
+.bim-grid button {
+  position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  font-family: inherit; font-weight: bold; color: #2b2b3a; line-height: 1;
+  background: #fffdf2; border: 2px solid #2b2b3a; border-radius: 0;
+  cursor: pointer; touch-action: manipulation; -webkit-appearance: none; appearance: none;
+}
+.bim-grid button:focus { outline: none; }
+.bim-grid button:focus-visible { outline: 3px solid #ffcb05; outline-offset: -1px; }
+/* Fahrschein: roter Abriss links; gezwickt = Lochkerbe rechts plus Zeile mit ✓/✗ (nie Farbe allein) */
+.bt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 8px 0 10px; box-shadow: inset 4px 0 0 #c0392b; }
+.bt:active { transform: translateY(1px); }
+.bt b { font-size: 17px; letter-spacing: 2px; }
+.bt small { display: none; font-size: 9px; font-weight: bold; letter-spacing: 0; white-space: nowrap; }
+.bt.zw small { display: block; }
+.bt.zw.ok { background: #dff3d6; }
+.bt.zw.no { background: #f6d9d6; }
+.bt.zw::after { content: ""; position: absolute; right: -6px; top: 50%; width: 8px; height: 8px; margin-top: -6px; border-radius: 50%; background: #23233a; border: 2px solid #2b2b3a; }
+.bt.blink { outline: 3px solid #ffcb05; outline-offset: -1px; animation: btblink .3s steps(2, start) 3; }
+@keyframes btblink { to { background: #ffcb05; } }
+/* Prüfung: Antippen stempelt „IN ORDNUNG ✓“ auf den Schein (oder nimmt den Stempel wieder weg) */
+.pruef .bt b { font-size: 19px; }
+.pruef .bt small { display: block; visibility: hidden; font-size: 10px; padding: 2px 5px; background: #ffcb05; border: 2px solid #2b2b3a; transform: rotate(-3deg); }
+.pruef .bt.sel { background: #fff4c2; }
+.pruef .bt.sel small { visibility: visible; }
+/* Meisterstück: acht Sitze; der gewählte hebt sich mit gelbem Rand, getauschte Buchstaben gleiten */
+.bs { display: flex; align-items: center; justify-content: center; padding: 0 0 8px; border-radius: 10px 10px 3px 3px; box-shadow: inset 0 -9px 0 #c0392b; }
+.bim-grid .bs { border-width: 3px; overflow: visible; }
+.bs b { display: inline-block; font-size: 28px; pointer-events: none; }
+.bs.sel { transform: translateY(-5px); box-shadow: inset 0 -9px 0 #c0392b, 0 0 0 3px #ffcb05; z-index: 1; }
+/* Platztausch: der Sitz bleibt stehen (das Tippziel wandert nie), nur sein Buchstabe gleitet herüber */
+.bs.glide { z-index: 2; }
+.bs.glide b { transition: transform .25s ease-in-out; }
+.bs.ok { background: #dff3d6; box-shadow: inset 0 -9px 0 #3e9a5a; }
+.bs.ok::after { content: "✓"; position: absolute; left: 0; right: 0; bottom: -1px; font-size: 9px; line-height: 9px; color: #fff; }
+/* Schlussfrage: drei Sprüche als Karten, je eine Zeile */
+.bc { display: flex; align-items: center; gap: 7px; padding: 0 8px; text-align: left; font-size: 14px; white-space: nowrap; }
+.bc i { flex: 0 0 18px; height: 18px; font-style: normal; font-size: 12px; line-height: 18px; text-align: center; background: #2b2b3a; color: #fff; }
+.bc span { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.bc::after { flex: 0 0 auto; font-size: 17px; }
+.bc.gone { background: #dff3d6; cursor: default; }
+.bc.gone::after { content: "✓"; }
+.bc.gone span { opacity: .6; }
+.bc.hit { background: #f6d9d6; }
+.bc.hit::after { content: "✗"; }
 
 /* Übergänge */
 #wipe { position: absolute; inset: 0; z-index: 45; pointer-events: none; display: flex; flex-direction: column; }
@@ -1083,18 +1232,9 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .ball { position: absolute; inset: 0; transform-origin: 50% 92%; }
 .ball .half { position: absolute; inset: 0; transition: transform .5s ease-out, opacity .5s; }
 .ball svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.ball.throw { animation: throw 2s linear both; }
-@keyframes throw {
-  0% { transform: translate(230%, -30%) scale(.45) rotate(-200deg); animation-timing-function: ease-out; }
-  22% { transform: translate(110%, -150%) scale(.8) rotate(-90deg); animation-timing-function: ease-in; }
-  44% { transform: translate(0, 0) scale(1.08, .9) rotate(0); animation-timing-function: ease-out; }
-  56% { transform: translate(0, -44%) rotate(0); animation-timing-function: ease-in; }
-  68% { transform: translate(0, 0) scale(1.05, .94); animation-timing-function: ease-out; }
-  77% { transform: translate(0, -20%); animation-timing-function: ease-in; }
-  86% { transform: translate(0, 0) scale(1.03, .97); animation-timing-function: ease-out; }
-  93% { transform: translate(0, -7%); animation-timing-function: ease-in; }
-  100% { transform: translate(0, 0); }
-}
+/* v3.4: Das goldene Apapika-Sackerl wird hingestellt, nicht geworfen (Klassen .ball/.ballwrap bleiben) */
+.ball.setdown { animation: setdown 1.2s ease-out both; }
+@keyframes setdown { 0% { transform: translate(150%, -18%) scale(.9); } 55% { transform: translate(0, -18%); } 80% { transform: translate(0, 0) scale(1.06, .92); } 100% { transform: none; } }
 .ball.wob { animation: wob .5s ease-in-out; }
 @keyframes wob { 25% { transform: rotate(-18deg); } 75% { transform: rotate(18deg); } }
 .ball.open .top { transform: translate(-30%, -120%) rotate(-50deg); opacity: 0; }
@@ -1198,6 +1338,11 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 .v-heads svg { width: clamp(28px, 9vh, 40px); height: clamp(28px, 9vh, 40px); display: block; }
 .v-foot { font-size: 12px; line-height: 1.2; color: #6b5a30; }
 .v-mini { font-size: 11px; font-style: italic; font-weight: normal; color: #6b5a30; }
+/* Christinas Randnotiz: wie mit der Hand dazugeschrieben, leicht schräg, eigene Farbe */
+/* Sie steht frei rechts neben den Knöpfen (am Gutschein verankert) und kostet deshalb keine Zeile: Bilder und Texte behalten ihren Platz */
+.v-note { position: absolute; right: 27px; bottom: 21px; width: 96px; font-size: 10px; line-height: 1.25; text-align: left; color: #7a5aa6; transform: rotate(-5deg); transform-origin: 0 100%; pointer-events: none; }
+#stage.short .v-note { right: 25px; bottom: 19px; }
+#stage.tiny .v-note { right: 23px; bottom: 15px; }
 .v-btns { display: flex; gap: 12px; flex-shrink: 0; position: relative; z-index: 1; margin-bottom: 4px; opacity: 0; pointer-events: none; transition: opacity .25s; }
 .v-btns.on { opacity: 1; pointer-events: auto; }
 .v-btns .btn { min-height: 48px; font-size: 14px; }
@@ -1224,16 +1369,20 @@ svg .steam { animation: steam 1.6s ease-in-out infinite; }
 /* Abspann */
 #credits { position: absolute; inset: 0; z-index: 38; background: linear-gradient(#1b1b2f, #2d2a55); color: #fff; overflow: hidden; display: none; cursor: pointer; }
 #credits.on { display: block; }
-.cr-roll { position: absolute; left: 0; right: 0; top: 100%; text-align: center; font-size: 14px; line-height: 1.7; animation: crroll 20s linear both; }
+.cr-roll { position: absolute; left: 0; right: 0; top: 100%; text-align: center; font-size: 14px; line-height: 1.7; animation: crroll 24s linear both; }
 .cr-roll p { white-space: nowrap; }
 .cr-roll .h { color: #ffcb05; font-size: 18px; letter-spacing: 3px; }
 .cr-roll .sp { height: 1.7em; }
 .cr-roll .xl { color: #ffcb05; font-size: 18px; }
+.cr-roll .hz { color: #ffd9e2; }
 @keyframes crroll { from { transform: translateY(0); } 80%, 100% { transform: translateY(calc(-100% - 150px)); } }
+/* Sehr niedrige Bühne: die Rolle hält 16 px tiefer, damit alle sechs Schlusszeilen (ab „Ohne Witz …“) im Standbild bleiben */
+#stage.tiny .cr-roll { animation-name: crrolltiny; }
+@keyframes crrolltiny { from { transform: translateY(0); } 80%, 100% { transform: translateY(calc(-100% - 134px)); } }
 .cr-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: linear-gradient(rgba(42, 39, 80, 0), #2a2750 32%, #2d2a55); z-index: 1; }
-.cr-fries { position: absolute; left: 100%; bottom: 6px; height: 22%; display: flex; align-items: flex-end; gap: 14px; z-index: 2; animation: crfries 16s linear both; }
-/* Gruppenbild: steht, sobald die Rolle hält (nach 16 s) */
-.cr-group { position: absolute; left: 0; right: 0; bottom: 8px; height: 26%; display: flex; align-items: flex-end; justify-content: center; gap: 8px; z-index: 2; animation: crgroup .5s ease-out 16s both; }
+.cr-fries { position: absolute; left: 100%; bottom: 6px; height: 22%; display: flex; align-items: flex-end; gap: 14px; z-index: 2; animation: crfries 19.2s linear both; }
+/* Gruppenbild: steht, sobald die Rolle hält (nach 19,2 s = 80 % von 24 s) */
+.cr-group { position: absolute; left: 0; right: 0; bottom: 8px; height: 26%; display: flex; align-items: flex-end; justify-content: center; gap: 8px; z-index: 2; animation: crgroup .5s ease-out 19.2s both; }
 .cr-group .c { height: 100%; aspect-ratio: 1; flex: 0 0 auto; }
 .cr-group .c.k { height: 66%; } .cr-group .c.t { height: 54%; } .cr-group .c.tb { height: 30%; } .cr-group .c.bl { height: 44%; }
 .cr-group svg { width: 100%; height: 100%; display: block; overflow: visible; }
@@ -1299,6 +1448,13 @@ body.portrait #stage, body.portrait #stage *, body.portrait #stage *::before, bo
   svg .arms-idle, svg .arms-flex, svg .bic, svg .spark, svg .skopf, .b-fans .fh, .p-spr.zappel .inner,
   .breath svg, svg .eyes, svg .zopf, svg .schnulli, svg .sabber, svg .fliege, svg .fuss, svg .dose, svg .finger, svg .glanz, svg .steam,
   [data-id="taube"] svg, .z, .bg *, .wolke, .actor.onwolke, .card .cspr svg, #scene.finish, .logo-wecker, .logo-z i, .btn.big, .st-team svg, .actor.ringing .in, .gift.shaking, .v-icons svg, .route .head .h, .bg-train.ruckel { animation: none !important; }
+  /* Bim: nichts schwankt, pulsiert oder gleitet; der Herr blendet nur aus */
+  .bg-bim.ruckel, .actor.wirr svg .bwank, .bim-kopf svg, .bim-btns .btn.bang::after, .bt.blink, #bimwrap { animation: none !important; }
+  svg .bhut, .bs.glide b, #bimwrap.out { transition: none; }
+  .actor.weg { transform: none; opacity: 0; transition: opacity .3s; }
+  /* Finale: das Sackerl steht sofort da (kein Hinstell-Gleiten) */
+  .ball.setdown { animation: none; }
+  .bg-bim .led i { left: 2px; letter-spacing: 0; font-size: 9px; }
   .fxp, .burst, .puffcloud, .dust, .bizping { display: none !important; }
   .b-fans { transition: none; }
   #wipe i, #wipe.v i { transform: none; opacity: 0; }
